@@ -1,0 +1,402 @@
+<!DOCTYPE html>
+<html lang="fr">
+
+  <head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+
+  <!-- Begin Jekyll SEO tag v2.8.0 -->
+<title>Un agent IA, c’est une boucle. Encore faut-il la trouver. | El-Fadel Bonfoh</title>
+<meta name="generator" content="Jekyll v4.3.3" />
+<meta property="og:title" content="Un agent IA, c’est une boucle. Encore faut-il la trouver." />
+<meta name="author" content="El-Fadel Bonfoh" />
+<meta property="og:locale" content="fr" />
+<meta name="description" content="Comprendre les interactions clefs entre un agent IA et un modèle (LLM)" />
+<meta property="og:description" content="Comprendre les interactions clefs entre un agent IA et un modèle (LLM)" />
+<link rel="canonical" href="https://elfadel.github.io/articles/agent-ia-boucle-decrypte" />
+<meta property="og:url" content="https://elfadel.github.io/articles/agent-ia-boucle-decrypte" />
+<meta property="og:site_name" content="El-Fadel Bonfoh" />
+<meta property="og:type" content="article" />
+<meta property="article:published_time" content="2026-12-30T00:00:00+00:00" />
+<meta name="twitter:card" content="summary" />
+<meta property="twitter:title" content="Un agent IA, c’est une boucle. Encore faut-il la trouver." />
+<script type="application/ld+json">
+{"@context":"https://schema.org","@type":"BlogPosting","author":{"@type":"Person","name":"El-Fadel Bonfoh"},"dateModified":"2026-12-30T00:00:00+00:00","datePublished":"2026-12-30T00:00:00+00:00","description":"Comprendre les interactions clefs entre un agent IA et un modèle (LLM)","headline":"Un agent IA, c’est une boucle. Encore faut-il la trouver.","mainEntityOfPage":{"@type":"WebPage","@id":"https://elfadel.github.io/articles/agent-ia-boucle-decrypte"},"url":"https://elfadel.github.io/articles/agent-ia-boucle-decrypte"}</script>
+<!-- End Jekyll SEO tag -->
+
+
+  <meta name="theme-color" content="#F5F4EF"/>
+  <meta name="color-scheme" content="light"/>
+  <link rel="preload" href="/assets/fonts/b612-latin-700-normal.woff2" as="font" type="font/woff2" crossorigin/>
+  <link rel="preload" href="/assets/fonts/literata-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin/>
+
+  <link rel="stylesheet" href="/assets/css/main.css"/>
+
+  <link rel="icon" type="image/png" sizes="32x32" href="/assets/favicon-32x32.png"/>
+  <link rel="icon" type="image/png" sizes="16x16" href="/assets/favicon-16x16.png"/>
+  <link rel="apple-touch-icon" sizes="180x180" href="/assets/apple-touch-icon.png"/>
+
+  <link type="application/atom+xml" rel="alternate" href="https://elfadel.github.io/feed.xml" title="El-Fadel Bonfoh" />
+</head>
+
+
+  <body>
+    <nav>
+  <a class="brand" href="/" aria-label="El-Fadel Bonfoh — accueil">
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 260 170" aria-hidden="true" focusable="false"><rect x="3.0" y="3.0" width="254" height="164" fill="none" stroke="currentColor" stroke-width="6"/><path d="M99.034 93.608 97.98100000000001 102.5H60.65800000000001L61.321000000000005 93.491V53.243L59.956 44.0H97.59100000000001V52.892H74.42500000000001L75.01 58.274V66.77600000000001H95.01700000000001V75.083H75.01V88.46000000000001L74.69800000000001 93.608ZM124.92999999999999 102.5H111.241V53.243L109.87599999999999 44.0H148.954L147.901 52.892H124.345L124.92999999999999 58.274V66.77600000000001H144.937V75.083H124.92999999999999ZM170.989 58.43V67.4H172.12Q173.953 67.4 175.8055 66.893Q177.65800000000002 66.386 179.14000000000001 65.3135Q180.622 64.241 181.558 62.564Q182.494 60.887 182.494 58.508Q182.494 56.363 181.59699999999998 54.998000000000005Q180.7 53.633 179.296 52.892Q177.892 52.151 176.19549999999998 51.878Q174.499 51.605 172.9 51.605Q172.354 51.605 171.652 51.644Q170.95 51.683 170.365 51.761ZM157.3 102.5V53.282000000000004L156.052 44.741Q157.729 44.507 159.71800000000002 44.312Q161.707 44.117 163.6765 43.961Q165.64600000000002 43.805 167.44 43.727000000000004Q169.234 43.649 170.52100000000002 43.649Q175.201 43.649 179.56900000000002 44.2535Q183.937 44.858 187.3105 46.418Q190.684 47.978 192.712 50.7275Q194.74 53.477 194.74 57.728Q194.74 59.834 194.1355 61.706Q193.531 63.578 192.45850000000002 65.1575Q191.386 66.737 189.84550000000002 68.0435Q188.305 69.35 186.433 70.286Q188.929 71.144 191.1325 72.35300000000001Q193.336 73.562 194.974 75.239Q196.612 76.916 197.548 79.0805Q198.484 81.245 198.484 83.975Q198.484 87.407 197.50900000000001 90.1175Q196.534 92.828 194.8765 94.8755Q193.219 96.923 190.957 98.38550000000001Q188.695 99.848 186.1405 100.7645Q183.586 101.681 180.8365 102.09049999999999Q178.087 102.5 175.435 102.5ZM170.989 93.608H173.212Q176.137 93.608 178.4185 93.15950000000001Q180.7 92.711 182.27949999999998 91.619Q183.859 90.527 184.6975 88.77199999999999Q185.536 87.017 185.536 84.365Q185.536 81.83 184.71699999999998 80.1335Q183.898 78.437 182.45499999999998 77.40350000000001Q181.012 76.37 179.023 75.92150000000001Q177.034 75.473 174.69400000000002 75.473H170.989Z" fill="currentColor"/><rect x="30.0" y="128.5" width="8" height="8" style="fill:var(--magenta)"/><rect x="62.0" y="128.5" width="8" height="8" style="fill:var(--magenta)"/><rect x="78.0" y="128.5" width="8" height="8" style="fill:var(--magenta)"/><rect x="94.0" y="128.5" width="24" height="8" style="fill:var(--magenta)"/><rect x="126.0" y="128.5" width="8" height="8" style="fill:var(--magenta)"/><rect x="158.0" y="128.5" width="24" height="8" style="fill:var(--magenta)"/><rect x="190.0" y="128.5" width="8" height="8" style="fill:var(--magenta)"/><rect x="206.0" y="128.5" width="8" height="8" style="fill:var(--magenta)"/><rect x="222.0" y="128.5" width="8" height="8" style="fill:var(--magenta)"/></svg>
+    <span>El-Fadel Bonfoh</span>
+  </a>
+  <ul class="nav-links">
+    <li><a href="/">Notes</a></li>
+    <li><a href="/about/">À propos</a></li>
+  </ul>
+</nav>
+
+
+    <main>
+      <div class="article-header">
+  <a class="back-link meta" href="/">&larr; Notes</a>
+
+  
+  <div class="lang-switcher">
+    
+    <a href="/en/articles/ai-agent-loop-explained">EN · Read in English</a>
+    
+  </div>
+  
+
+  <div class="article-meta meta">
+    <span>2026-12-30</span>
+    
+  </div>
+  <h1>Un agent IA, c'est une boucle. Encore faut-il la trouver.</h1>
+  
+  <p class="article-intro">Comprendre les interactions clefs entre un agent IA et un modèle (LLM)</p>
+  
+  
+  <div class="tag-list">
+    <span class="tag">IA</span><span class="tag">LLM</span><span class="tag">Agentique</span>
+  </div>
+  
+</div>
+
+<article class="article-body">
+  <p>Un jour, on m’a demandé : « Qu’est-ce qui se passe entre la requête d’un utilisateur à un agent IA et la réponse de cet agent ? ». J’ai eu un blanc. Pendant plusieurs secondes, je ne savais pas quoi répondre. Puis, j’ai lâché : « Je n’ai aucune idée <strong>concrète</strong>. »</p>
+
+<p>Pourtant, j’ai déjà utilisé à de multiples reprises des orchestrateurs d’applications agentiques comme LangGraph ou Strands. J’ai alors réalisé que, malgré leur puissance, ces orchestrateurs me masquaient l’essentiel des interactions entre la requête de l’utilisateur et la réponse de l’agent. Certaines questions restaient donc sans réponse précise. En voici quatre :</p>
+
+<ol>
+  <li>Qu’est-ce que l’agent envoie au modèle (LLM), et que reçoit-il en retour ?</li>
+  <li>Qui décide de la réponse finale, et donc de l’arrêt des échanges entre l’agent et le modèle ?</li>
+  <li>Qui gère la mémoire, celle qui permet de garder le fil d’un échange à l’autre au cours d’une même session ?</li>
+  <li>Combien de jetons coûtent un outil, une interaction entre l’agent et le modèle ou une requête de l’utilisateur ?</li>
+</ol>
+
+<p>Pour répondre à ces questions, je vous propose d’embarquer avec moi pour un exercice assez classique et simple, mais très instructif : implémenter une <strong>boucle</strong> d’agent sans utiliser un orchestrateur tout fait. Vous verrez ainsi, pas à pas, ce qui se passe vraiment entre la requête d’un utilisateur et la réponse de l’agent.</p>
+
+<p><strong>Instant concept</strong>: Vous lirez et entendrez partout qu’un agent IA est simplement une <strong>boucle</strong> d’interactions nourries entre  un programme classique et un modèle LLM. Donc, oui, un agent IA, c’est bien cela. Simple. Et, comme le résume Thorsten Ball en une phrase dans son article <a href="https://ampcode.com/how-to-build-an-agent" target="_blank" rel="noopener">The Emperor Has No Clothes</a> : « … c’est juste un LLM, une boucle et suffisamment de jetons. »</p>
+
+<h2 id="la-montée-la-boucle-avec-un-orchestrateur">La montée: la boucle avec un orchestrateur</h2>
+
+<p>Avant de mettre en œuvre notre propre boucle, je vous propose de prendre un orchestrateur comme Strands et de voir combien il est simple d’implémenter un agent IA :</p>
+
+<div class="language-python highlighter-rouge"><div class="highlight"><pre class="highlight"><code><span class="kn">from</span> <span class="n">strands</span> <span class="kn">import</span> <span class="n">Agent</span>
+
+<span class="n">agent</span> <span class="o">=</span> <span class="nc">Agent</span><span class="p">()</span>
+
+<span class="n">response</span> <span class="o">=</span> <span class="nf">agent</span><span class="p">(</span>
+    <span class="sh">"</span><span class="s">En 500 mots maximum, quels sont les composants essentiels d</span><span class="sh">'</span><span class="s">une plateforme agentique, et quels sont les outils disponibles pour implémenter chacun de ces composants ?</span><span class="sh">"</span>
+<span class="p">)</span>
+
+<span class="nf">print</span><span class="p">(</span><span class="n">response</span><span class="p">)</span>
+</code></pre></div></div>
+
+<p>Si tous les <a href="https://strandsagents.com/docs/user-guide/sdk/quickstart/python/" target="_blank" rel="noopener">prérequis</a> sont remplis et que vous exécutez cet agent, vous obtiendrez une réponse qui <strong>ressemble</strong> à ceci. J’ai bien dit <em>ressemble</em>, nous y reviendrons :</p>
+
+<div class="language-plaintext highlighter-rouge"><div class="highlight"><pre class="highlight"><code># Composants essentiels d'une plateforme agentique
+
+## 1. Le Modèle de Raisonnement (LLM Core)
+
+Le cerveau de l'agent, responsable de la compréhension, planification et génération de réponses.
+[...]
+Le choix des composants dépend du cas d'usage : [...] pour des applications RAG avancées.# Composants essentiels d'une plateforme agentique
+
+## 1. Le Modèle de Raisonnement (LLM Core)
+[...]
+</code></pre></div></div>
+
+<p>Ce code est tiré du site officiel de Strands. Pourtant, dès le premier coup d’œil sur la sortie, on remarque que la réponse est affichée deux fois. Pourquoi ? Parce que, en creusant, on se rend compte que l’appel <code class="language-plaintext highlighter-rouge">agent()</code> ne se contente pas de traiter la question : <em>par défaut</em>, il affiche aussi lui-même la réponse au fil de l’eau pendant sa génération. C’est le callback <code class="language-plaintext highlighter-rouge">PrintingCallbackHandler</code> qui affiche la sortie du modèle en streaming. La dernière ligne, <code class="language-plaintext highlighter-rouge">print(response)</code>, est donc redondante, sauf à passer  <code class="language-plaintext highlighter-rouge">callback_handler=None</code> à l’agent. Je suis frappé que le premier des premiers exemples de la documentation officielle laisse passer ce détail, même minime. Tout compte fait, cela pose un premier constat qui corrobore notre “intuition” de départ: un orchestrateur fait des choses que le code de l’agent ne montre pas explicitement.</p>
+
+<p>Reprenons les quatre lignes de code ci-haut. Êtes-vous en mesure de dire quel modèle (LLM) répond à la question ? S’il y en a même un ? Combien la réponse a-t-elle coûté ? Et où se trouve la fameuse boucle de l’agent, dont Strands parle pourtant dans son <a href="https://strandsagents.com/docs/learning/how-agents-really-work/" target="_blank" rel="noopener">tutoriel</a> : « This is already a working agent with <strong>a loop</strong>, just without tools » ? Je ne la vois nulle part.</p>
+
+<p>Les réponses existent, bien évidemment. Mais, elles sont cachées derrière l’appel à <code class="language-plaintext highlighter-rouge">agent()</code>. Pour les trouver, il faut fouiller le <a href="https://github.com/strands-agents/harness-sdk/blob/884089d4aed79d3f789d5b1f13cd6fb27e50b79e/strands-py/src/strands/agent/agent.py#L240" target="_blank" rel="noopener">code source</a> ou la <a href="https://strandsagents.com/docs/api/python/strands.agent.agent/" target="_blank" rel="noopener">documentation</a> de Strands. Plutôt que de lire des milliers de lignes de code (des autres), écrivons le nôtre pas à pas.</p>
+
+<h2 id="la-croisière-notre-boucle-sans-orchestrateur">La croisière: notre boucle sans orchestrateur</h2>
+
+<h3 id="prérequis">Prérequis</h3>
+
+<p>Il faut avoir accès à un modèle (LLM). J’ai utilisé un compte AWS avec accès au modèle <strong><em>Claude Sonnet 4.6 d’Anthropic</em></strong>, via l’<strong><em>API Converse d’Amazon Bedrock</em></strong>. Le principe développé dans cet article vaut pour n’importe quel autre modèle, chez un grand fournisseur cloud ou déployé localement avec Ollama par exemple ; seul le code d’appel change.</p>
+
+<h3 id="la-boucle-sans-outil-ni-suivi-de-consommation">La boucle sans outil ni suivi de consommation</h3>
+
+<p>Voici le même agent que celui écrit avec Strands, à une différence près : la question (requête) de l’utilisateur est saisie à la volée.</p>
+
+<div class="language-python highlighter-rouge"><div class="highlight"><pre class="highlight"><code><span class="kn">import</span> <span class="n">boto3</span>
+
+<span class="n">client</span> <span class="o">=</span> <span class="n">boto3</span><span class="p">.</span><span class="nf">client</span><span class="p">(</span><span class="sh">"</span><span class="s">bedrock-runtime</span><span class="sh">"</span><span class="p">,</span> <span class="n">region_name</span><span class="o">=</span><span class="sh">"</span><span class="s">eu-west-2</span><span class="sh">"</span><span class="p">)</span>
+<span class="n">MODEL_ID</span> <span class="o">=</span> <span class="sh">"</span><span class="s">anthropic.claude-sonnet-4-6</span><span class="sh">"</span>
+
+<span class="n">messages</span> <span class="o">=</span> <span class="p">[]</span>  <span class="c1"># toute la mémoire de la conversation/session
+</span>
+
+<span class="k">def</span> <span class="nf">main</span><span class="p">():</span>
+    <span class="k">while</span> <span class="bp">True</span><span class="p">:</span>  <span class="c1"># la fameuse boucle ? non. Ici, c'est la boucle de conversation
+</span>        <span class="n">user_input</span> <span class="o">=</span> <span class="nf">input</span><span class="p">(</span><span class="sh">"</span><span class="se">\n</span><span class="s">Votre question : </span><span class="sh">"</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">user_input</span><span class="p">.</span><span class="nf">strip</span><span class="p">().</span><span class="nf">lower</span><span class="p">()</span> <span class="ow">in</span> <span class="p">(</span><span class="sh">"</span><span class="s">exit</span><span class="sh">"</span><span class="p">,</span> <span class="sh">"</span><span class="s">quit</span><span class="sh">"</span><span class="p">):</span>
+            <span class="k">break</span>
+        <span class="n">messages</span><span class="p">.</span><span class="nf">append</span><span class="p">({</span><span class="sh">"</span><span class="s">role</span><span class="sh">"</span><span class="p">:</span> <span class="sh">"</span><span class="s">user</span><span class="sh">"</span><span class="p">,</span> <span class="sh">"</span><span class="s">content</span><span class="sh">"</span><span class="p">:</span> <span class="p">[{</span><span class="sh">"</span><span class="s">text</span><span class="sh">"</span><span class="p">:</span> <span class="n">user_input</span><span class="p">}]})</span>
+
+        <span class="n">response</span> <span class="o">=</span> <span class="n">client</span><span class="p">.</span><span class="nf">converse</span><span class="p">(</span><span class="n">modelId</span><span class="o">=</span><span class="n">MODEL_ID</span><span class="p">,</span> <span class="n">messages</span><span class="o">=</span><span class="n">messages</span><span class="p">)</span>
+
+        <span class="n">assistant_msg</span> <span class="o">=</span> <span class="n">response</span><span class="p">[</span><span class="sh">"</span><span class="s">output</span><span class="sh">"</span><span class="p">][</span><span class="sh">"</span><span class="s">message</span><span class="sh">"</span><span class="p">]</span>
+        <span class="n">messages</span><span class="p">.</span><span class="nf">append</span><span class="p">(</span><span class="n">assistant_msg</span><span class="p">)</span>
+
+        <span class="nf">print</span><span class="p">(</span><span class="sh">"</span><span class="se">\n</span><span class="s">La réponse : </span><span class="sh">"</span><span class="p">,</span> <span class="n">assistant_msg</span><span class="p">[</span><span class="sh">"</span><span class="s">content</span><span class="sh">"</span><span class="p">][</span><span class="mi">0</span><span class="p">][</span><span class="sh">"</span><span class="s">text</span><span class="sh">"</span><span class="p">])</span>
+
+
+<span class="k">if</span> <span class="n">__name__</span> <span class="o">==</span> <span class="sh">"</span><span class="s">__main__</span><span class="sh">"</span><span class="p">:</span>
+    <span class="nf">main</span><span class="p">()</span>    
+</code></pre></div></div>
+
+<p>Ici, on voit enfin le modèle utilisé, et chaque interaction avec lui.</p>
+
+<p>En écrivant ce code, j’ai d’abord annoté le <code class="language-plaintext highlighter-rouge">while True</code> comme « la fameuse boucle ». Je me trompais. C’est la boucle de <strong>conversation</strong> : elle attend simplement la question suivante. La boucle de l’<strong>agent</strong>, celle où le modèle et le code échangent sans l’utilisateur, n’existe pas encore. Elle n’apparaîtra qu’avec le premier outil. Mais avant, parlons coût.</p>
+
+<h3 id="le-coût-des-échanges-avec-le-modèle">Le coût des échanges avec le modèle</h3>
+
+<p>Ajoutons deux lignes, juste après le <code class="language-plaintext highlighter-rouge">print</code>, pour suivre la consommation de jetons à chaque appel :</p>
+
+<div class="language-python highlighter-rouge"><div class="highlight"><pre class="highlight"><code>        <span class="n">usage</span> <span class="o">=</span> <span class="n">response</span><span class="p">[</span><span class="sh">"</span><span class="s">usage</span><span class="sh">"</span><span class="p">]</span>
+        <span class="nf">print</span><span class="p">(</span><span class="sa">f</span><span class="sh">"</span><span class="s">[envoyés : </span><span class="si">{</span><span class="n">usage</span><span class="p">[</span><span class="sh">'</span><span class="s">inputTokens</span><span class="sh">'</span><span class="p">]</span><span class="si">}</span><span class="s"> | reçus : </span><span class="si">{</span><span class="n">usage</span><span class="p">[</span><span class="sh">'</span><span class="s">outputTokens</span><span class="sh">'</span><span class="p">]</span><span class="si">}</span><span class="s">]</span><span class="sh">"</span><span class="p">)</span>
+</code></pre></div></div>
+
+<p>Exécutez ce code et engagez par exemple ce dialogue :</p>
+
+<div class="language-plaintext highlighter-rouge"><div class="highlight"><pre class="highlight"><code>Votre question : Quel est le nom de mon PC ?
+
+La réponse : Je n'ai pas accès aux informations sur votre ordinateur, comme son nom. [...]
+- Linux : Taper `hostname` dans le terminal
+[envoyés : 17 | reçus : 129]
+
+Votre question : Mon PC s'appelle Soradji.
+
+La réponse : Merci pour l'information ! Votre PC s'appelle donc Soradji. [...]
+[envoyés : 160 | reçus : 49]
+
+Votre question : Quel est le nom de mon PC ?
+
+La réponse : D'après ce que vous m'avez dit précédemment, votre PC s'appelle Soradji.
+[envoyés : 222 | reçus : 36]
+</code></pre></div></div>
+
+<p>Premier constat : le nombre de jetons envoyés par l’agent au modèle croît à chaque itération/échange : 17, puis 160, puis 222. C’est logique : à chaque appel, l’agent envoie la requête de l’utilisateur <strong>et tout l’historique</strong>.</p>
+
+<p>Deuxième constat : la première fois, le modèle ne connaît pas le nom de mon PC et me propose un moyen de le trouver. Une fois que je le lui ai donné, il me répond correctement. Il ne l’a pourtant pas mémorisé : c’est mon code qui le lui renvoie, avec tout l’historique, à chaque appel. Le modèle est sans état ; c’est l’agent qui lui donne une mémoire. Et cette mémoire se paie à chaque tour.</p>
+
+<h3 id="un-premier-outil--la-boucle-de-lagent-apparaît">Un premier outil : la boucle de l’agent apparaît</h3>
+
+<p>Et si l’agent pouvait trouver tout seul le nom de notre PC ? Pour cela, il faut ajouter ce qu’on appelle un outil (tool) dans l’écosystème agentique. Voici le code complet :</p>
+
+<div class="language-python highlighter-rouge"><div class="highlight"><pre class="highlight"><code><span class="kn">import</span> <span class="n">socket</span>
+<span class="kn">import</span> <span class="n">boto3</span>
+
+<span class="n">client</span> <span class="o">=</span> <span class="n">boto3</span><span class="p">.</span><span class="nf">client</span><span class="p">(</span><span class="sh">"</span><span class="s">bedrock-runtime</span><span class="sh">"</span><span class="p">,</span> <span class="n">region_name</span><span class="o">=</span><span class="sh">"</span><span class="s">eu-west-2</span><span class="sh">"</span><span class="p">)</span>
+<span class="n">MODEL_ID</span> <span class="o">=</span> <span class="sh">"</span><span class="s">anthropic.claude-sonnet-4-6</span><span class="sh">"</span>
+<span class="n">MAX_TOOL_TURNS</span> <span class="o">=</span> <span class="mi">5</span>
+
+
+<span class="n">tool_config</span> <span class="o">=</span> <span class="p">{</span>
+    <span class="sh">"</span><span class="s">tools</span><span class="sh">"</span><span class="p">:</span> <span class="p">[</span>
+        <span class="p">{</span>
+            <span class="sh">"</span><span class="s">toolSpec</span><span class="sh">"</span><span class="p">:</span> <span class="p">{</span>
+                <span class="sh">"</span><span class="s">name</span><span class="sh">"</span><span class="p">:</span> <span class="sh">"</span><span class="s">get_hostname</span><span class="sh">"</span><span class="p">,</span>
+                <span class="sh">"</span><span class="s">description</span><span class="sh">"</span><span class="p">:</span> <span class="sh">"</span><span class="s">Get the hostname of the computer the user is working on.</span><span class="sh">"</span><span class="p">,</span>
+                <span class="sh">"</span><span class="s">inputSchema</span><span class="sh">"</span><span class="p">:</span> <span class="p">{</span><span class="sh">"</span><span class="s">json</span><span class="sh">"</span><span class="p">:</span> <span class="p">{</span><span class="sh">"</span><span class="s">type</span><span class="sh">"</span><span class="p">:</span> <span class="sh">"</span><span class="s">object</span><span class="sh">"</span><span class="p">,</span> <span class="sh">"</span><span class="s">properties</span><span class="sh">"</span><span class="p">:</span> <span class="p">{}}},</span>
+            <span class="p">}</span>
+        <span class="p">},</span>
+    <span class="p">]</span>
+<span class="p">}</span>
+
+
+<span class="k">def</span> <span class="nf">get_hostname</span><span class="p">():</span>
+    <span class="k">return</span> <span class="n">socket</span><span class="p">.</span><span class="nf">gethostname</span><span class="p">()</span>
+
+
+<span class="n">TOOLS</span> <span class="o">=</span> <span class="p">{</span><span class="sh">"</span><span class="s">get_hostname</span><span class="sh">"</span><span class="p">:</span> <span class="n">get_hostname</span><span class="p">}</span>
+
+
+<span class="k">def</span> <span class="nf">run_tool</span><span class="p">(</span><span class="n">name</span><span class="p">,</span> <span class="n">args</span><span class="p">):</span>
+    <span class="k">if</span> <span class="n">name</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">TOOLS</span><span class="p">:</span>
+        <span class="k">return</span> <span class="p">{</span><span class="sh">"</span><span class="s">text</span><span class="sh">"</span><span class="p">:</span> <span class="sa">f</span><span class="sh">"</span><span class="s">Unknown tool: </span><span class="si">{</span><span class="n">name</span><span class="si">}</span><span class="s">. Available: </span><span class="si">{</span><span class="nf">list</span><span class="p">(</span><span class="n">TOOLS</span><span class="p">)</span><span class="si">}</span><span class="sh">"</span><span class="p">},</span> <span class="sh">"</span><span class="s">error</span><span class="sh">"</span>
+
+    <span class="k">try</span><span class="p">:</span>
+        <span class="k">return</span> <span class="p">{</span><span class="sh">"</span><span class="s">text</span><span class="sh">"</span><span class="p">:</span> <span class="nf">str</span><span class="p">(</span><span class="n">TOOLS</span><span class="p">[</span><span class="n">name</span><span class="p">](</span><span class="o">**</span><span class="n">args</span><span class="p">))},</span> <span class="sh">"</span><span class="s">success</span><span class="sh">"</span>
+    <span class="k">except</span> <span class="nb">Exception</span> <span class="k">as</span> <span class="n">e</span><span class="p">:</span>
+        <span class="k">return</span> <span class="p">{</span><span class="sh">"</span><span class="s">text</span><span class="sh">"</span><span class="p">:</span> <span class="sa">f</span><span class="sh">"</span><span class="s">Error: </span><span class="si">{</span><span class="n">e</span><span class="si">}</span><span class="sh">"</span><span class="p">},</span> <span class="sh">"</span><span class="s">error</span><span class="sh">"</span>
+
+
+<span class="k">def</span> <span class="nf">call_model</span><span class="p">(</span><span class="n">messages</span><span class="p">):</span>
+    <span class="n">response</span> <span class="o">=</span> <span class="n">client</span><span class="p">.</span><span class="nf">converse</span><span class="p">(</span>
+        <span class="n">modelId</span><span class="o">=</span><span class="n">MODEL_ID</span><span class="p">,</span> <span class="n">messages</span><span class="o">=</span><span class="n">messages</span><span class="p">,</span> <span class="n">toolConfig</span><span class="o">=</span><span class="n">tool_config</span>
+    <span class="p">)</span>
+    <span class="n">usage</span> <span class="o">=</span> <span class="n">response</span><span class="p">[</span><span class="sh">"</span><span class="s">usage</span><span class="sh">"</span><span class="p">]</span>
+    <span class="nf">print</span><span class="p">(</span>
+        <span class="sa">f</span><span class="sh">"</span><span class="s">[envoyés : </span><span class="si">{</span><span class="n">usage</span><span class="p">[</span><span class="sh">'</span><span class="s">inputTokens</span><span class="sh">'</span><span class="p">]</span><span class="si">}</span><span class="s"> | reçus : </span><span class="si">{</span><span class="n">usage</span><span class="p">[</span><span class="sh">'</span><span class="s">outputTokens</span><span class="sh">'</span><span class="p">]</span><span class="si">}</span><span class="s"> | stop : </span><span class="si">{</span><span class="n">response</span><span class="p">[</span><span class="sh">'</span><span class="s">stopReason</span><span class="sh">'</span><span class="p">]</span><span class="si">}</span><span class="s">]</span><span class="sh">"</span>
+    <span class="p">)</span>
+    <span class="k">return</span> <span class="n">response</span>
+
+
+<span class="k">def</span> <span class="nf">main</span><span class="p">():</span>
+    <span class="n">messages</span> <span class="o">=</span> <span class="p">[]</span>
+    <span class="k">while</span> <span class="bp">True</span><span class="p">:</span>  <span class="c1"># boucle de conversation/session
+</span>        <span class="n">user_input</span> <span class="o">=</span> <span class="nf">input</span><span class="p">(</span><span class="sh">"</span><span class="se">\n</span><span class="s">Votre question : </span><span class="sh">"</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">user_input</span><span class="p">.</span><span class="nf">strip</span><span class="p">().</span><span class="nf">lower</span><span class="p">()</span> <span class="ow">in</span> <span class="p">(</span><span class="sh">"</span><span class="s">exit</span><span class="sh">"</span><span class="p">,</span> <span class="sh">"</span><span class="s">quit</span><span class="sh">"</span><span class="p">):</span>
+            <span class="k">break</span>
+        <span class="n">messages</span><span class="p">.</span><span class="nf">append</span><span class="p">({</span><span class="sh">"</span><span class="s">role</span><span class="sh">"</span><span class="p">:</span> <span class="sh">"</span><span class="s">user</span><span class="sh">"</span><span class="p">,</span> <span class="sh">"</span><span class="s">content</span><span class="sh">"</span><span class="p">:</span> <span class="p">[{</span><span class="sh">"</span><span class="s">text</span><span class="sh">"</span><span class="p">:</span> <span class="n">user_input</span><span class="p">}]})</span>
+
+        <span class="n">response</span> <span class="o">=</span> <span class="nf">call_model</span><span class="p">(</span><span class="n">messages</span><span class="p">)</span>
+
+        <span class="n">turns</span> <span class="o">=</span> <span class="mi">0</span>
+        <span class="k">while</span> <span class="n">response</span><span class="p">[</span><span class="sh">"</span><span class="s">stopReason</span><span class="sh">"</span><span class="p">]</span> <span class="o">==</span> <span class="sh">"</span><span class="s">tool_use</span><span class="sh">"</span><span class="p">:</span>  <span class="c1"># enfin, la fameuse boucle
+</span>            <span class="n">turns</span> <span class="o">+=</span> <span class="mi">1</span>
+            <span class="k">if</span> <span class="n">turns</span> <span class="o">&gt;</span> <span class="n">MAX_TOOL_TURNS</span><span class="p">:</span>
+                <span class="k">raise</span> <span class="nc">RuntimeError</span><span class="p">(</span><span class="sh">"</span><span class="s">Trop d</span><span class="sh">'</span><span class="s">appels d</span><span class="sh">'</span><span class="s">outils, j</span><span class="sh">'</span><span class="s">arrête.</span><span class="sh">"</span><span class="p">)</span>
+            <span class="n">assistant_msg</span> <span class="o">=</span> <span class="n">response</span><span class="p">[</span><span class="sh">"</span><span class="s">output</span><span class="sh">"</span><span class="p">][</span><span class="sh">"</span><span class="s">message</span><span class="sh">"</span><span class="p">]</span>
+            <span class="n">messages</span><span class="p">.</span><span class="nf">append</span><span class="p">(</span><span class="n">assistant_msg</span><span class="p">)</span>
+
+            <span class="n">tool_results</span> <span class="o">=</span> <span class="p">[]</span>
+            <span class="k">for</span> <span class="n">block</span> <span class="ow">in</span> <span class="n">assistant_msg</span><span class="p">[</span><span class="sh">"</span><span class="s">content</span><span class="sh">"</span><span class="p">]:</span>
+                <span class="k">if</span> <span class="sh">"</span><span class="s">toolUse</span><span class="sh">"</span> <span class="ow">in</span> <span class="n">block</span><span class="p">:</span>
+                    <span class="n">tool</span> <span class="o">=</span> <span class="n">block</span><span class="p">[</span><span class="sh">"</span><span class="s">toolUse</span><span class="sh">"</span><span class="p">]</span>
+                    <span class="nf">print</span><span class="p">(</span><span class="sa">f</span><span class="sh">"</span><span class="s">    -&gt; outil demandé : </span><span class="si">{</span><span class="n">tool</span><span class="p">[</span><span class="sh">'</span><span class="s">name</span><span class="sh">'</span><span class="p">]</span><span class="si">}</span><span class="s">(</span><span class="si">{</span><span class="n">tool</span><span class="p">[</span><span class="sh">'</span><span class="s">input</span><span class="sh">'</span><span class="p">]</span><span class="si">}</span><span class="s">)</span><span class="sh">"</span><span class="p">)</span>
+                    <span class="n">content</span><span class="p">,</span> <span class="n">status</span> <span class="o">=</span> <span class="nf">run_tool</span><span class="p">(</span><span class="n">tool</span><span class="p">[</span><span class="sh">"</span><span class="s">name</span><span class="sh">"</span><span class="p">],</span> <span class="n">tool</span><span class="p">[</span><span class="sh">"</span><span class="s">input</span><span class="sh">"</span><span class="p">])</span>
+                    <span class="nf">print</span><span class="p">(</span><span class="sa">f</span><span class="sh">"</span><span class="s">    &lt;- résultat (</span><span class="si">{</span><span class="n">status</span><span class="si">}</span><span class="s">) : </span><span class="si">{</span><span class="n">content</span><span class="p">[</span><span class="sh">'</span><span class="s">text</span><span class="sh">'</span><span class="p">][</span><span class="si">:</span><span class="mi">200</span><span class="p">]</span><span class="si">}</span><span class="sh">"</span><span class="p">)</span>
+                    <span class="n">tool_results</span><span class="p">.</span><span class="nf">append</span><span class="p">(</span>
+                        <span class="p">{</span>
+                            <span class="sh">"</span><span class="s">toolResult</span><span class="sh">"</span><span class="p">:</span> <span class="p">{</span>
+                                <span class="sh">"</span><span class="s">toolUseId</span><span class="sh">"</span><span class="p">:</span> <span class="n">tool</span><span class="p">[</span><span class="sh">"</span><span class="s">toolUseId</span><span class="sh">"</span><span class="p">],</span>
+                                <span class="sh">"</span><span class="s">content</span><span class="sh">"</span><span class="p">:</span> <span class="p">[</span><span class="n">content</span><span class="p">],</span>
+                                <span class="sh">"</span><span class="s">status</span><span class="sh">"</span><span class="p">:</span> <span class="n">status</span><span class="p">,</span>
+                            <span class="p">}</span>
+                        <span class="p">}</span>
+                    <span class="p">)</span>
+
+            <span class="n">messages</span><span class="p">.</span><span class="nf">append</span><span class="p">({</span><span class="sh">"</span><span class="s">role</span><span class="sh">"</span><span class="p">:</span> <span class="sh">"</span><span class="s">user</span><span class="sh">"</span><span class="p">,</span> <span class="sh">"</span><span class="s">content</span><span class="sh">"</span><span class="p">:</span> <span class="n">tool_results</span><span class="p">})</span>
+            <span class="n">response</span> <span class="o">=</span> <span class="nf">call_model</span><span class="p">(</span><span class="n">messages</span><span class="p">)</span>
+
+        <span class="n">final_msg</span> <span class="o">=</span> <span class="n">response</span><span class="p">[</span><span class="sh">"</span><span class="s">output</span><span class="sh">"</span><span class="p">][</span><span class="sh">"</span><span class="s">message</span><span class="sh">"</span><span class="p">]</span>
+        <span class="n">messages</span><span class="p">.</span><span class="nf">append</span><span class="p">(</span><span class="n">final_msg</span><span class="p">)</span>
+        <span class="n">text</span> <span class="o">=</span> <span class="sh">""</span><span class="p">.</span><span class="nf">join</span><span class="p">(</span><span class="n">b</span><span class="p">[</span><span class="sh">"</span><span class="s">text</span><span class="sh">"</span><span class="p">]</span> <span class="k">for</span> <span class="n">b</span> <span class="ow">in</span> <span class="n">final_msg</span><span class="p">[</span><span class="sh">"</span><span class="s">content</span><span class="sh">"</span><span class="p">]</span> <span class="k">if</span> <span class="sh">"</span><span class="s">text</span><span class="sh">"</span> <span class="ow">in</span> <span class="n">b</span><span class="p">)</span>
+        <span class="nf">print</span><span class="p">(</span><span class="sh">"</span><span class="se">\n</span><span class="s">La réponse : </span><span class="sh">"</span><span class="p">,</span> <span class="n">text</span><span class="p">)</span>
+
+
+<span class="k">if</span> <span class="n">__name__</span> <span class="o">==</span> <span class="sh">"</span><span class="s">__main__</span><span class="sh">"</span><span class="p">:</span>
+    <span class="nf">main</span><span class="p">()</span>
+</code></pre></div></div>
+
+<p>La voilà, enfin, explicitement, la boucle de l’agent : <code class="language-plaintext highlighter-rouge">while response["stopReason"] == "tool_use"</code>. Tant que le modèle demande un outil, le code l’exécute, lui renvoie le résultat avec le même identifiant, puis le rappelle. Le modèle <strong>propose</strong> la fin, en ne demandant plus d’outil. Le code garde le <strong>dernier mot</strong>, avec <code class="language-plaintext highlighter-rouge">MAX_TOOL_TURNS</code>.</p>
+
+<p>À l’exécution :</p>
+
+<div class="language-plaintext highlighter-rouge"><div class="highlight"><pre class="highlight"><code>Votre question : Quel est le nom de mon PC?
+[envoyés : 559 | reçus : 55 | stop : tool_use]
+    -&gt; outil demandé : get_hostname({})
+    &lt;- résultat (success) : soradji-pc
+[envoyés : 631 | reçus : 21 | stop : end_turn]
+
+La réponse :  Le nom de votre PC est **soradji-pc**. 😊
+
+Votre question : Merci.
+[envoyés : 662 | reçus : 36 | stop : end_turn]
+
+La réponse :  De rien ! 😊 N'hésitez pas si vous avez d'autres questions. Je suis là pour vous aider !
+</code></pre></div></div>
+
+<p>L’agent a acquis une capacité. Mais regardez le prix. Sans outil, une question d’une phrase courte coûtait 17 jetons. Avec un seul outil branché, le premier appel en coûte 559, <strong>avant même que l’outil serve</strong> : les instructions système générée du fait de la définition de l’outil partent avec chaque appel, que la question en ait besoin ou non. Et la même question sur le nom du PC demande deux appels au modèle au lieu d’un : 559, puis 631 jetons envoyés.</p>
+
+<h3 id="la-réponse-qui--ressemble-">La réponse qui « ressemble »</h3>
+
+<p>Chose promise, chose due. Si vous relancez l’agent Strands du début avec exactement la même question, il y a de fortes chances que vous n’obteniez pas le même texte (résultat). Les sections, les titres et les exemples changent d’une exécution à l’autre. <strong>Le modèle n’est pas déterministe</strong>.</p>
+
+<p>Avec un outil, j’ai constaté que ce n’est plus seulement le texte qui varie, mais aussi <strong>la décision</strong> d’utiliser ou non l’outil. Voici un exemple d’échange qui illustre l’incertitude sur le choix du modèle, si on le laisse décider, d’utiliser ou non un outil :</p>
+
+<div class="language-plaintext highlighter-rouge"><div class="highlight"><pre class="highlight"><code>Votre question : Donne-moi le nom de mon ordinateur.
+[envoyés : 669 | reçus : 40 | stop : end_turn]
+
+La réponse : Le nom de votre ordinateur a déjà été récupéré juste avant ! Il s'agit de soradji-pc.
+
+Votre question : Donne-moi le nom de ma machine.
+[envoyés : 723 | reçus : 54 | stop : tool_use]
+    -&gt; outil demandé : get_hostname({})
+    &lt;- résultat (success) : soradji-pc
+[envoyés : 794 | reçus : 22 | stop : end_turn]
+
+La réponse : Le nom de votre machine est soradji-pc.
+</code></pre></div></div>
+
+<p>Dans cet exemple, pour « ordinateur », le modèle a réutilisé la réponse déjà présente dans l’historique. Pour « machine », il a rappelé l’outil. Même question, même contexte, deux comportements.</p>
+
+<p>Pour un nom de PC, c’est anodin. Pour l’état d’un cluster qui change à chaque minute, une réponse réutilisée est potentiellement périmée. Si on a besoin d’une garantie, on la met dans le code, pas dans le prompt. Nous en reparlerons dans un autre article/tutoriel. Nouvelle promesse !</p>
+
+<h2 id="la-descente-puis-latterrissage">La descente puis l’atterrissage</h2>
+
+<p>Revenons aux questions du départ.</p>
+
+<ul>
+  <li><strong>Qu’envoie l’agent au modèle ?</strong> Tout, à chaque appel : la question, l’historique complet, la définition des outils. <strong>Que reçoit-il ?</strong> Soit du texte, soit une demande d’outil structurée (nom, arguments, identifiant), accompagnée d’un motif d’arrêt.</li>
+  <li><strong>Qui décide de l’arrêt ?</strong> Le modèle le propose, en ne demandant plus d’outil. Le code/agent a le dernier mot, avec ses limites.</li>
+  <li><strong>Qui gère la mémoire ?</strong> Le code/agent. Le modèle est sans état : 17, puis 160, puis 222 jetons envoyés pour trois questions.</li>
+  <li><strong>Combien ça coûte ?</strong> Une question d’une ligne : 17 jetons. Un outil branché : 559 avant même de servir. Une question qui utilise l’outil : deux appels, 559 puis 631.</li>
+</ul>
+
+<p>En mettant en œuvre notre propre boucle, nous sommes en mesure d’obtenir un certain nombre de réponses concrètes à nos questions posées en début de ce billet. Évidemment, l’utilisation d’orchestrateurs (LangGraph, Strands, etc.) reste de mise selon le contexte et les besoins. Mais maintenant, comme un pilote d’aéronef, nous savons reprendre le contrôle si le pilote automatique venait à manquer ou à tomber en panne.</p>
+
+<h2 id="quelques-références-utilisées-pour-cet-article">Quelques références utilisées pour cet article</h2>
+
+<ul>
+  <li><a href="https://strandsagents.com/docs/user-guide/sdk/quickstart/python/" target="_blank" rel="noopener">Strands Agents, démarrage rapide en Python</a></li>
+  <li><a href="https://strandsagents.com/docs/learning/how-agents-really-work/" target="_blank" rel="noopener">Strands Agents, How agents really work</a></li>
+  <li><a href="https://ampcode.com/how-to-build-an-agent" target="_blank" rel="noopener">How to Build an Agent</a>, Thorsten Ball, avril 2025</li>
+  <li><a href="https://docs.aws.amazon.com/bedrock/latest/userguide/tool-use-examples.html" target="_blank" rel="noopener">Converse API tool use examples</a>, documentation AWS</li>
+</ul>
+
+</article>
+
+<div class="post-nav">
+  
+  
+  
+  
+  <span></span>
+  
+  
+    
+    
+    
+    <a href="/articles/strategies-branche-git">Git: Stratégies de branches &rarr;</a>
+    
+  
+</div>
+
+    </main>
+
+    <footer>
+  <span class="footer-links meta">
+    <a href="/">Notes</a>
+    <a href="/about/">À propos</a>
+    <a href="/feed.xml">RSS</a>
+  </span>
+</footer>
+
+  </body>
+</html>

@@ -1,0 +1,929 @@
+<?xml version="1.0" encoding="utf-8"?><feed xmlns="http://www.w3.org/2005/Atom" xml:lang="fr"><generator uri="https://jekyllrb.com/" version="4.3.3">Jekyll</generator><link href="https://elfadel.github.io/feed.xml" rel="self" type="application/atom+xml" /><link href="https://elfadel.github.io/" rel="alternate" type="text/html" hreflang="fr" /><updated>2026-12-30T16:28:44+00:00</updated><id>https://elfadel.github.io/feed.xml</id><title type="html">El-Fadel Bonfoh</title><subtitle>Notes sur l&apos;architecture DevOps, la livraison logicielle et le cloud.</subtitle><author><name>El-Fadel Bonfoh</name><email>bonfohelfadel@gmail.com</email></author><entry xml:lang="fr"><title type="html">Un agent IA, c’est une boucle. Encore faut-il la trouver.</title><link href="https://elfadel.github.io/articles/agent-ia-boucle-decrypte" rel="alternate" type="text/html" title="Un agent IA, c’est une boucle. Encore faut-il la trouver." /><published>2026-12-30T00:00:00+00:00</published><updated>2026-12-30T00:00:00+00:00</updated><id>https://elfadel.github.io/articles/agent-ia-boucle-decrypte</id><content type="html" xml:base="https://elfadel.github.io/articles/agent-ia-boucle-decrypte"><![CDATA[<p>Un jour, on m’a demandé : « Qu’est-ce qui se passe entre la requête d’un utilisateur à un agent IA et la réponse de cet agent ? ». J’ai eu un blanc. Pendant plusieurs secondes, je ne savais pas quoi répondre. Puis, j’ai lâché : « Je n’ai aucune idée <strong>concrète</strong>. »</p>
+
+<p>Pourtant, j’ai déjà utilisé à de multiples reprises des orchestrateurs d’applications agentiques comme LangGraph ou Strands. J’ai alors réalisé que, malgré leur puissance, ces orchestrateurs me masquaient l’essentiel des interactions entre la requête de l’utilisateur et la réponse de l’agent. Certaines questions restaient donc sans réponse précise. En voici quatre :</p>
+
+<ol>
+  <li>Qu’est-ce que l’agent envoie au modèle (LLM), et que reçoit-il en retour ?</li>
+  <li>Qui décide de la réponse finale, et donc de l’arrêt des échanges entre l’agent et le modèle ?</li>
+  <li>Qui gère la mémoire, celle qui permet de garder le fil d’un échange à l’autre au cours d’une même session ?</li>
+  <li>Combien de jetons coûtent un outil, une interaction entre l’agent et le modèle ou une requête de l’utilisateur ?</li>
+</ol>
+
+<p>Pour répondre à ces questions, je vous propose d’embarquer avec moi pour un exercice assez classique et simple, mais très instructif : implémenter une <strong>boucle</strong> d’agent sans utiliser un orchestrateur tout fait. Vous verrez ainsi, pas à pas, ce qui se passe vraiment entre la requête d’un utilisateur et la réponse de l’agent.</p>
+
+<p><strong>Instant concept</strong>: Vous lirez et entendrez partout qu’un agent IA est simplement une <strong>boucle</strong> d’interactions nourries entre  un programme classique et un modèle LLM. Donc, oui, un agent IA, c’est bien cela. Simple. Et, comme le résume Thorsten Ball en une phrase dans son article <a href="https://ampcode.com/how-to-build-an-agent" target="_blank" rel="noopener">The Emperor Has No Clothes</a> : « … c’est juste un LLM, une boucle et suffisamment de jetons. »</p>
+
+<h2 id="la-montée-la-boucle-avec-un-orchestrateur">La montée: la boucle avec un orchestrateur</h2>
+
+<p>Avant de mettre en œuvre notre propre boucle, je vous propose de prendre un orchestrateur comme Strands et de voir combien il est simple d’implémenter un agent IA :</p>
+
+<div class="language-python highlighter-rouge"><div class="highlight"><pre class="highlight"><code><span class="kn">from</span> <span class="n">strands</span> <span class="kn">import</span> <span class="n">Agent</span>
+
+<span class="n">agent</span> <span class="o">=</span> <span class="nc">Agent</span><span class="p">()</span>
+
+<span class="n">response</span> <span class="o">=</span> <span class="nf">agent</span><span class="p">(</span>
+    <span class="sh">"</span><span class="s">En 500 mots maximum, quels sont les composants essentiels d</span><span class="sh">'</span><span class="s">une plateforme agentique, et quels sont les outils disponibles pour implémenter chacun de ces composants ?</span><span class="sh">"</span>
+<span class="p">)</span>
+
+<span class="nf">print</span><span class="p">(</span><span class="n">response</span><span class="p">)</span>
+</code></pre></div></div>
+
+<p>Si tous les <a href="https://strandsagents.com/docs/user-guide/sdk/quickstart/python/" target="_blank" rel="noopener">prérequis</a> sont remplis et que vous exécutez cet agent, vous obtiendrez une réponse qui <strong>ressemble</strong> à ceci. J’ai bien dit <em>ressemble</em>, nous y reviendrons :</p>
+
+<div class="language-plaintext highlighter-rouge"><div class="highlight"><pre class="highlight"><code># Composants essentiels d'une plateforme agentique
+
+## 1. Le Modèle de Raisonnement (LLM Core)
+
+Le cerveau de l'agent, responsable de la compréhension, planification et génération de réponses.
+[...]
+Le choix des composants dépend du cas d'usage : [...] pour des applications RAG avancées.# Composants essentiels d'une plateforme agentique
+
+## 1. Le Modèle de Raisonnement (LLM Core)
+[...]
+</code></pre></div></div>
+
+<p>Ce code est tiré du site officiel de Strands. Pourtant, dès le premier coup d’œil sur la sortie, on remarque que la réponse est affichée deux fois. Pourquoi ? Parce que, en creusant, on se rend compte que l’appel <code class="language-plaintext highlighter-rouge">agent()</code> ne se contente pas de traiter la question : <em>par défaut</em>, il affiche aussi lui-même la réponse au fil de l’eau pendant sa génération. C’est le callback <code class="language-plaintext highlighter-rouge">PrintingCallbackHandler</code> qui affiche la sortie du modèle en streaming. La dernière ligne, <code class="language-plaintext highlighter-rouge">print(response)</code>, est donc redondante, sauf à passer  <code class="language-plaintext highlighter-rouge">callback_handler=None</code> à l’agent. Je suis frappé que le premier des premiers exemples de la documentation officielle laisse passer ce détail, même minime. Tout compte fait, cela pose un premier constat qui corrobore notre “intuition” de départ: un orchestrateur fait des choses que le code de l’agent ne montre pas explicitement.</p>
+
+<p>Reprenons les quatre lignes de code ci-haut. Êtes-vous en mesure de dire quel modèle (LLM) répond à la question ? S’il y en a même un ? Combien la réponse a-t-elle coûté ? Et où se trouve la fameuse boucle de l’agent, dont Strands parle pourtant dans son <a href="https://strandsagents.com/docs/learning/how-agents-really-work/" target="_blank" rel="noopener">tutoriel</a> : « This is already a working agent with <strong>a loop</strong>, just without tools » ? Je ne la vois nulle part.</p>
+
+<p>Les réponses existent, bien évidemment. Mais, elles sont cachées derrière l’appel à <code class="language-plaintext highlighter-rouge">agent()</code>. Pour les trouver, il faut fouiller le <a href="https://github.com/strands-agents/harness-sdk/blob/884089d4aed79d3f789d5b1f13cd6fb27e50b79e/strands-py/src/strands/agent/agent.py#L240" target="_blank" rel="noopener">code source</a> ou la <a href="https://strandsagents.com/docs/api/python/strands.agent.agent/" target="_blank" rel="noopener">documentation</a> de Strands. Plutôt que de lire des milliers de lignes de code (des autres), écrivons le nôtre pas à pas.</p>
+
+<h2 id="la-croisière-notre-boucle-sans-orchestrateur">La croisière: notre boucle sans orchestrateur</h2>
+
+<h3 id="prérequis">Prérequis</h3>
+
+<p>Il faut avoir accès à un modèle (LLM). J’ai utilisé un compte AWS avec accès au modèle <strong><em>Claude Sonnet 4.6 d’Anthropic</em></strong>, via l’<strong><em>API Converse d’Amazon Bedrock</em></strong>. Le principe développé dans cet article vaut pour n’importe quel autre modèle, chez un grand fournisseur cloud ou déployé localement avec Ollama par exemple ; seul le code d’appel change.</p>
+
+<h3 id="la-boucle-sans-outil-ni-suivi-de-consommation">La boucle sans outil ni suivi de consommation</h3>
+
+<p>Voici le même agent que celui écrit avec Strands, à une différence près : la question (requête) de l’utilisateur est saisie à la volée.</p>
+
+<div class="language-python highlighter-rouge"><div class="highlight"><pre class="highlight"><code><span class="kn">import</span> <span class="n">boto3</span>
+
+<span class="n">client</span> <span class="o">=</span> <span class="n">boto3</span><span class="p">.</span><span class="nf">client</span><span class="p">(</span><span class="sh">"</span><span class="s">bedrock-runtime</span><span class="sh">"</span><span class="p">,</span> <span class="n">region_name</span><span class="o">=</span><span class="sh">"</span><span class="s">eu-west-2</span><span class="sh">"</span><span class="p">)</span>
+<span class="n">MODEL_ID</span> <span class="o">=</span> <span class="sh">"</span><span class="s">anthropic.claude-sonnet-4-6</span><span class="sh">"</span>
+
+<span class="n">messages</span> <span class="o">=</span> <span class="p">[]</span>  <span class="c1"># toute la mémoire de la conversation/session
+</span>
+
+<span class="k">def</span> <span class="nf">main</span><span class="p">():</span>
+    <span class="k">while</span> <span class="bp">True</span><span class="p">:</span>  <span class="c1"># la fameuse boucle ? non. Ici, c'est la boucle de conversation
+</span>        <span class="n">user_input</span> <span class="o">=</span> <span class="nf">input</span><span class="p">(</span><span class="sh">"</span><span class="se">\n</span><span class="s">Votre question : </span><span class="sh">"</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">user_input</span><span class="p">.</span><span class="nf">strip</span><span class="p">().</span><span class="nf">lower</span><span class="p">()</span> <span class="ow">in</span> <span class="p">(</span><span class="sh">"</span><span class="s">exit</span><span class="sh">"</span><span class="p">,</span> <span class="sh">"</span><span class="s">quit</span><span class="sh">"</span><span class="p">):</span>
+            <span class="k">break</span>
+        <span class="n">messages</span><span class="p">.</span><span class="nf">append</span><span class="p">({</span><span class="sh">"</span><span class="s">role</span><span class="sh">"</span><span class="p">:</span> <span class="sh">"</span><span class="s">user</span><span class="sh">"</span><span class="p">,</span> <span class="sh">"</span><span class="s">content</span><span class="sh">"</span><span class="p">:</span> <span class="p">[{</span><span class="sh">"</span><span class="s">text</span><span class="sh">"</span><span class="p">:</span> <span class="n">user_input</span><span class="p">}]})</span>
+
+        <span class="n">response</span> <span class="o">=</span> <span class="n">client</span><span class="p">.</span><span class="nf">converse</span><span class="p">(</span><span class="n">modelId</span><span class="o">=</span><span class="n">MODEL_ID</span><span class="p">,</span> <span class="n">messages</span><span class="o">=</span><span class="n">messages</span><span class="p">)</span>
+
+        <span class="n">assistant_msg</span> <span class="o">=</span> <span class="n">response</span><span class="p">[</span><span class="sh">"</span><span class="s">output</span><span class="sh">"</span><span class="p">][</span><span class="sh">"</span><span class="s">message</span><span class="sh">"</span><span class="p">]</span>
+        <span class="n">messages</span><span class="p">.</span><span class="nf">append</span><span class="p">(</span><span class="n">assistant_msg</span><span class="p">)</span>
+
+        <span class="nf">print</span><span class="p">(</span><span class="sh">"</span><span class="se">\n</span><span class="s">La réponse : </span><span class="sh">"</span><span class="p">,</span> <span class="n">assistant_msg</span><span class="p">[</span><span class="sh">"</span><span class="s">content</span><span class="sh">"</span><span class="p">][</span><span class="mi">0</span><span class="p">][</span><span class="sh">"</span><span class="s">text</span><span class="sh">"</span><span class="p">])</span>
+
+
+<span class="k">if</span> <span class="n">__name__</span> <span class="o">==</span> <span class="sh">"</span><span class="s">__main__</span><span class="sh">"</span><span class="p">:</span>
+    <span class="nf">main</span><span class="p">()</span>    
+</code></pre></div></div>
+
+<p>Ici, on voit enfin le modèle utilisé, et chaque interaction avec lui.</p>
+
+<p>En écrivant ce code, j’ai d’abord annoté le <code class="language-plaintext highlighter-rouge">while True</code> comme « la fameuse boucle ». Je me trompais. C’est la boucle de <strong>conversation</strong> : elle attend simplement la question suivante. La boucle de l’<strong>agent</strong>, celle où le modèle et le code échangent sans l’utilisateur, n’existe pas encore. Elle n’apparaîtra qu’avec le premier outil. Mais avant, parlons coût.</p>
+
+<h3 id="le-coût-des-échanges-avec-le-modèle">Le coût des échanges avec le modèle</h3>
+
+<p>Ajoutons deux lignes, juste après le <code class="language-plaintext highlighter-rouge">print</code>, pour suivre la consommation de jetons à chaque appel :</p>
+
+<div class="language-python highlighter-rouge"><div class="highlight"><pre class="highlight"><code>        <span class="n">usage</span> <span class="o">=</span> <span class="n">response</span><span class="p">[</span><span class="sh">"</span><span class="s">usage</span><span class="sh">"</span><span class="p">]</span>
+        <span class="nf">print</span><span class="p">(</span><span class="sa">f</span><span class="sh">"</span><span class="s">[envoyés : </span><span class="si">{</span><span class="n">usage</span><span class="p">[</span><span class="sh">'</span><span class="s">inputTokens</span><span class="sh">'</span><span class="p">]</span><span class="si">}</span><span class="s"> | reçus : </span><span class="si">{</span><span class="n">usage</span><span class="p">[</span><span class="sh">'</span><span class="s">outputTokens</span><span class="sh">'</span><span class="p">]</span><span class="si">}</span><span class="s">]</span><span class="sh">"</span><span class="p">)</span>
+</code></pre></div></div>
+
+<p>Exécutez ce code et engagez par exemple ce dialogue :</p>
+
+<div class="language-plaintext highlighter-rouge"><div class="highlight"><pre class="highlight"><code>Votre question : Quel est le nom de mon PC ?
+
+La réponse : Je n'ai pas accès aux informations sur votre ordinateur, comme son nom. [...]
+- Linux : Taper `hostname` dans le terminal
+[envoyés : 17 | reçus : 129]
+
+Votre question : Mon PC s'appelle Soradji.
+
+La réponse : Merci pour l'information ! Votre PC s'appelle donc Soradji. [...]
+[envoyés : 160 | reçus : 49]
+
+Votre question : Quel est le nom de mon PC ?
+
+La réponse : D'après ce que vous m'avez dit précédemment, votre PC s'appelle Soradji.
+[envoyés : 222 | reçus : 36]
+</code></pre></div></div>
+
+<p>Premier constat : le nombre de jetons envoyés par l’agent au modèle croît à chaque itération/échange : 17, puis 160, puis 222. C’est logique : à chaque appel, l’agent envoie la requête de l’utilisateur <strong>et tout l’historique</strong>.</p>
+
+<p>Deuxième constat : la première fois, le modèle ne connaît pas le nom de mon PC et me propose un moyen de le trouver. Une fois que je le lui ai donné, il me répond correctement. Il ne l’a pourtant pas mémorisé : c’est mon code qui le lui renvoie, avec tout l’historique, à chaque appel. Le modèle est sans état ; c’est l’agent qui lui donne une mémoire. Et cette mémoire se paie à chaque tour.</p>
+
+<h3 id="un-premier-outil--la-boucle-de-lagent-apparaît">Un premier outil : la boucle de l’agent apparaît</h3>
+
+<p>Et si l’agent pouvait trouver tout seul le nom de notre PC ? Pour cela, il faut ajouter ce qu’on appelle un outil (tool) dans l’écosystème agentique. Voici le code complet :</p>
+
+<div class="language-python highlighter-rouge"><div class="highlight"><pre class="highlight"><code><span class="kn">import</span> <span class="n">socket</span>
+<span class="kn">import</span> <span class="n">boto3</span>
+
+<span class="n">client</span> <span class="o">=</span> <span class="n">boto3</span><span class="p">.</span><span class="nf">client</span><span class="p">(</span><span class="sh">"</span><span class="s">bedrock-runtime</span><span class="sh">"</span><span class="p">,</span> <span class="n">region_name</span><span class="o">=</span><span class="sh">"</span><span class="s">eu-west-2</span><span class="sh">"</span><span class="p">)</span>
+<span class="n">MODEL_ID</span> <span class="o">=</span> <span class="sh">"</span><span class="s">anthropic.claude-sonnet-4-6</span><span class="sh">"</span>
+<span class="n">MAX_TOOL_TURNS</span> <span class="o">=</span> <span class="mi">5</span>
+
+
+<span class="n">tool_config</span> <span class="o">=</span> <span class="p">{</span>
+    <span class="sh">"</span><span class="s">tools</span><span class="sh">"</span><span class="p">:</span> <span class="p">[</span>
+        <span class="p">{</span>
+            <span class="sh">"</span><span class="s">toolSpec</span><span class="sh">"</span><span class="p">:</span> <span class="p">{</span>
+                <span class="sh">"</span><span class="s">name</span><span class="sh">"</span><span class="p">:</span> <span class="sh">"</span><span class="s">get_hostname</span><span class="sh">"</span><span class="p">,</span>
+                <span class="sh">"</span><span class="s">description</span><span class="sh">"</span><span class="p">:</span> <span class="sh">"</span><span class="s">Get the hostname of the computer the user is working on.</span><span class="sh">"</span><span class="p">,</span>
+                <span class="sh">"</span><span class="s">inputSchema</span><span class="sh">"</span><span class="p">:</span> <span class="p">{</span><span class="sh">"</span><span class="s">json</span><span class="sh">"</span><span class="p">:</span> <span class="p">{</span><span class="sh">"</span><span class="s">type</span><span class="sh">"</span><span class="p">:</span> <span class="sh">"</span><span class="s">object</span><span class="sh">"</span><span class="p">,</span> <span class="sh">"</span><span class="s">properties</span><span class="sh">"</span><span class="p">:</span> <span class="p">{}}},</span>
+            <span class="p">}</span>
+        <span class="p">},</span>
+    <span class="p">]</span>
+<span class="p">}</span>
+
+
+<span class="k">def</span> <span class="nf">get_hostname</span><span class="p">():</span>
+    <span class="k">return</span> <span class="n">socket</span><span class="p">.</span><span class="nf">gethostname</span><span class="p">()</span>
+
+
+<span class="n">TOOLS</span> <span class="o">=</span> <span class="p">{</span><span class="sh">"</span><span class="s">get_hostname</span><span class="sh">"</span><span class="p">:</span> <span class="n">get_hostname</span><span class="p">}</span>
+
+
+<span class="k">def</span> <span class="nf">run_tool</span><span class="p">(</span><span class="n">name</span><span class="p">,</span> <span class="n">args</span><span class="p">):</span>
+    <span class="k">if</span> <span class="n">name</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">TOOLS</span><span class="p">:</span>
+        <span class="k">return</span> <span class="p">{</span><span class="sh">"</span><span class="s">text</span><span class="sh">"</span><span class="p">:</span> <span class="sa">f</span><span class="sh">"</span><span class="s">Unknown tool: </span><span class="si">{</span><span class="n">name</span><span class="si">}</span><span class="s">. Available: </span><span class="si">{</span><span class="nf">list</span><span class="p">(</span><span class="n">TOOLS</span><span class="p">)</span><span class="si">}</span><span class="sh">"</span><span class="p">},</span> <span class="sh">"</span><span class="s">error</span><span class="sh">"</span>
+
+    <span class="k">try</span><span class="p">:</span>
+        <span class="k">return</span> <span class="p">{</span><span class="sh">"</span><span class="s">text</span><span class="sh">"</span><span class="p">:</span> <span class="nf">str</span><span class="p">(</span><span class="n">TOOLS</span><span class="p">[</span><span class="n">name</span><span class="p">](</span><span class="o">**</span><span class="n">args</span><span class="p">))},</span> <span class="sh">"</span><span class="s">success</span><span class="sh">"</span>
+    <span class="k">except</span> <span class="nb">Exception</span> <span class="k">as</span> <span class="n">e</span><span class="p">:</span>
+        <span class="k">return</span> <span class="p">{</span><span class="sh">"</span><span class="s">text</span><span class="sh">"</span><span class="p">:</span> <span class="sa">f</span><span class="sh">"</span><span class="s">Error: </span><span class="si">{</span><span class="n">e</span><span class="si">}</span><span class="sh">"</span><span class="p">},</span> <span class="sh">"</span><span class="s">error</span><span class="sh">"</span>
+
+
+<span class="k">def</span> <span class="nf">call_model</span><span class="p">(</span><span class="n">messages</span><span class="p">):</span>
+    <span class="n">response</span> <span class="o">=</span> <span class="n">client</span><span class="p">.</span><span class="nf">converse</span><span class="p">(</span>
+        <span class="n">modelId</span><span class="o">=</span><span class="n">MODEL_ID</span><span class="p">,</span> <span class="n">messages</span><span class="o">=</span><span class="n">messages</span><span class="p">,</span> <span class="n">toolConfig</span><span class="o">=</span><span class="n">tool_config</span>
+    <span class="p">)</span>
+    <span class="n">usage</span> <span class="o">=</span> <span class="n">response</span><span class="p">[</span><span class="sh">"</span><span class="s">usage</span><span class="sh">"</span><span class="p">]</span>
+    <span class="nf">print</span><span class="p">(</span>
+        <span class="sa">f</span><span class="sh">"</span><span class="s">[envoyés : </span><span class="si">{</span><span class="n">usage</span><span class="p">[</span><span class="sh">'</span><span class="s">inputTokens</span><span class="sh">'</span><span class="p">]</span><span class="si">}</span><span class="s"> | reçus : </span><span class="si">{</span><span class="n">usage</span><span class="p">[</span><span class="sh">'</span><span class="s">outputTokens</span><span class="sh">'</span><span class="p">]</span><span class="si">}</span><span class="s"> | stop : </span><span class="si">{</span><span class="n">response</span><span class="p">[</span><span class="sh">'</span><span class="s">stopReason</span><span class="sh">'</span><span class="p">]</span><span class="si">}</span><span class="s">]</span><span class="sh">"</span>
+    <span class="p">)</span>
+    <span class="k">return</span> <span class="n">response</span>
+
+
+<span class="k">def</span> <span class="nf">main</span><span class="p">():</span>
+    <span class="n">messages</span> <span class="o">=</span> <span class="p">[]</span>
+    <span class="k">while</span> <span class="bp">True</span><span class="p">:</span>  <span class="c1"># boucle de conversation/session
+</span>        <span class="n">user_input</span> <span class="o">=</span> <span class="nf">input</span><span class="p">(</span><span class="sh">"</span><span class="se">\n</span><span class="s">Votre question : </span><span class="sh">"</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">user_input</span><span class="p">.</span><span class="nf">strip</span><span class="p">().</span><span class="nf">lower</span><span class="p">()</span> <span class="ow">in</span> <span class="p">(</span><span class="sh">"</span><span class="s">exit</span><span class="sh">"</span><span class="p">,</span> <span class="sh">"</span><span class="s">quit</span><span class="sh">"</span><span class="p">):</span>
+            <span class="k">break</span>
+        <span class="n">messages</span><span class="p">.</span><span class="nf">append</span><span class="p">({</span><span class="sh">"</span><span class="s">role</span><span class="sh">"</span><span class="p">:</span> <span class="sh">"</span><span class="s">user</span><span class="sh">"</span><span class="p">,</span> <span class="sh">"</span><span class="s">content</span><span class="sh">"</span><span class="p">:</span> <span class="p">[{</span><span class="sh">"</span><span class="s">text</span><span class="sh">"</span><span class="p">:</span> <span class="n">user_input</span><span class="p">}]})</span>
+
+        <span class="n">response</span> <span class="o">=</span> <span class="nf">call_model</span><span class="p">(</span><span class="n">messages</span><span class="p">)</span>
+
+        <span class="n">turns</span> <span class="o">=</span> <span class="mi">0</span>
+        <span class="k">while</span> <span class="n">response</span><span class="p">[</span><span class="sh">"</span><span class="s">stopReason</span><span class="sh">"</span><span class="p">]</span> <span class="o">==</span> <span class="sh">"</span><span class="s">tool_use</span><span class="sh">"</span><span class="p">:</span>  <span class="c1"># enfin, la fameuse boucle
+</span>            <span class="n">turns</span> <span class="o">+=</span> <span class="mi">1</span>
+            <span class="k">if</span> <span class="n">turns</span> <span class="o">&gt;</span> <span class="n">MAX_TOOL_TURNS</span><span class="p">:</span>
+                <span class="k">raise</span> <span class="nc">RuntimeError</span><span class="p">(</span><span class="sh">"</span><span class="s">Trop d</span><span class="sh">'</span><span class="s">appels d</span><span class="sh">'</span><span class="s">outils, j</span><span class="sh">'</span><span class="s">arrête.</span><span class="sh">"</span><span class="p">)</span>
+            <span class="n">assistant_msg</span> <span class="o">=</span> <span class="n">response</span><span class="p">[</span><span class="sh">"</span><span class="s">output</span><span class="sh">"</span><span class="p">][</span><span class="sh">"</span><span class="s">message</span><span class="sh">"</span><span class="p">]</span>
+            <span class="n">messages</span><span class="p">.</span><span class="nf">append</span><span class="p">(</span><span class="n">assistant_msg</span><span class="p">)</span>
+
+            <span class="n">tool_results</span> <span class="o">=</span> <span class="p">[]</span>
+            <span class="k">for</span> <span class="n">block</span> <span class="ow">in</span> <span class="n">assistant_msg</span><span class="p">[</span><span class="sh">"</span><span class="s">content</span><span class="sh">"</span><span class="p">]:</span>
+                <span class="k">if</span> <span class="sh">"</span><span class="s">toolUse</span><span class="sh">"</span> <span class="ow">in</span> <span class="n">block</span><span class="p">:</span>
+                    <span class="n">tool</span> <span class="o">=</span> <span class="n">block</span><span class="p">[</span><span class="sh">"</span><span class="s">toolUse</span><span class="sh">"</span><span class="p">]</span>
+                    <span class="nf">print</span><span class="p">(</span><span class="sa">f</span><span class="sh">"</span><span class="s">    -&gt; outil demandé : </span><span class="si">{</span><span class="n">tool</span><span class="p">[</span><span class="sh">'</span><span class="s">name</span><span class="sh">'</span><span class="p">]</span><span class="si">}</span><span class="s">(</span><span class="si">{</span><span class="n">tool</span><span class="p">[</span><span class="sh">'</span><span class="s">input</span><span class="sh">'</span><span class="p">]</span><span class="si">}</span><span class="s">)</span><span class="sh">"</span><span class="p">)</span>
+                    <span class="n">content</span><span class="p">,</span> <span class="n">status</span> <span class="o">=</span> <span class="nf">run_tool</span><span class="p">(</span><span class="n">tool</span><span class="p">[</span><span class="sh">"</span><span class="s">name</span><span class="sh">"</span><span class="p">],</span> <span class="n">tool</span><span class="p">[</span><span class="sh">"</span><span class="s">input</span><span class="sh">"</span><span class="p">])</span>
+                    <span class="nf">print</span><span class="p">(</span><span class="sa">f</span><span class="sh">"</span><span class="s">    &lt;- résultat (</span><span class="si">{</span><span class="n">status</span><span class="si">}</span><span class="s">) : </span><span class="si">{</span><span class="n">content</span><span class="p">[</span><span class="sh">'</span><span class="s">text</span><span class="sh">'</span><span class="p">][</span><span class="si">:</span><span class="mi">200</span><span class="p">]</span><span class="si">}</span><span class="sh">"</span><span class="p">)</span>
+                    <span class="n">tool_results</span><span class="p">.</span><span class="nf">append</span><span class="p">(</span>
+                        <span class="p">{</span>
+                            <span class="sh">"</span><span class="s">toolResult</span><span class="sh">"</span><span class="p">:</span> <span class="p">{</span>
+                                <span class="sh">"</span><span class="s">toolUseId</span><span class="sh">"</span><span class="p">:</span> <span class="n">tool</span><span class="p">[</span><span class="sh">"</span><span class="s">toolUseId</span><span class="sh">"</span><span class="p">],</span>
+                                <span class="sh">"</span><span class="s">content</span><span class="sh">"</span><span class="p">:</span> <span class="p">[</span><span class="n">content</span><span class="p">],</span>
+                                <span class="sh">"</span><span class="s">status</span><span class="sh">"</span><span class="p">:</span> <span class="n">status</span><span class="p">,</span>
+                            <span class="p">}</span>
+                        <span class="p">}</span>
+                    <span class="p">)</span>
+
+            <span class="n">messages</span><span class="p">.</span><span class="nf">append</span><span class="p">({</span><span class="sh">"</span><span class="s">role</span><span class="sh">"</span><span class="p">:</span> <span class="sh">"</span><span class="s">user</span><span class="sh">"</span><span class="p">,</span> <span class="sh">"</span><span class="s">content</span><span class="sh">"</span><span class="p">:</span> <span class="n">tool_results</span><span class="p">})</span>
+            <span class="n">response</span> <span class="o">=</span> <span class="nf">call_model</span><span class="p">(</span><span class="n">messages</span><span class="p">)</span>
+
+        <span class="n">final_msg</span> <span class="o">=</span> <span class="n">response</span><span class="p">[</span><span class="sh">"</span><span class="s">output</span><span class="sh">"</span><span class="p">][</span><span class="sh">"</span><span class="s">message</span><span class="sh">"</span><span class="p">]</span>
+        <span class="n">messages</span><span class="p">.</span><span class="nf">append</span><span class="p">(</span><span class="n">final_msg</span><span class="p">)</span>
+        <span class="n">text</span> <span class="o">=</span> <span class="sh">""</span><span class="p">.</span><span class="nf">join</span><span class="p">(</span><span class="n">b</span><span class="p">[</span><span class="sh">"</span><span class="s">text</span><span class="sh">"</span><span class="p">]</span> <span class="k">for</span> <span class="n">b</span> <span class="ow">in</span> <span class="n">final_msg</span><span class="p">[</span><span class="sh">"</span><span class="s">content</span><span class="sh">"</span><span class="p">]</span> <span class="k">if</span> <span class="sh">"</span><span class="s">text</span><span class="sh">"</span> <span class="ow">in</span> <span class="n">b</span><span class="p">)</span>
+        <span class="nf">print</span><span class="p">(</span><span class="sh">"</span><span class="se">\n</span><span class="s">La réponse : </span><span class="sh">"</span><span class="p">,</span> <span class="n">text</span><span class="p">)</span>
+
+
+<span class="k">if</span> <span class="n">__name__</span> <span class="o">==</span> <span class="sh">"</span><span class="s">__main__</span><span class="sh">"</span><span class="p">:</span>
+    <span class="nf">main</span><span class="p">()</span>
+</code></pre></div></div>
+
+<p>La voilà, enfin, explicitement, la boucle de l’agent : <code class="language-plaintext highlighter-rouge">while response["stopReason"] == "tool_use"</code>. Tant que le modèle demande un outil, le code l’exécute, lui renvoie le résultat avec le même identifiant, puis le rappelle. Le modèle <strong>propose</strong> la fin, en ne demandant plus d’outil. Le code garde le <strong>dernier mot</strong>, avec <code class="language-plaintext highlighter-rouge">MAX_TOOL_TURNS</code>.</p>
+
+<p>À l’exécution :</p>
+
+<div class="language-plaintext highlighter-rouge"><div class="highlight"><pre class="highlight"><code>Votre question : Quel est le nom de mon PC?
+[envoyés : 559 | reçus : 55 | stop : tool_use]
+    -&gt; outil demandé : get_hostname({})
+    &lt;- résultat (success) : soradji-pc
+[envoyés : 631 | reçus : 21 | stop : end_turn]
+
+La réponse :  Le nom de votre PC est **soradji-pc**. 😊
+
+Votre question : Merci.
+[envoyés : 662 | reçus : 36 | stop : end_turn]
+
+La réponse :  De rien ! 😊 N'hésitez pas si vous avez d'autres questions. Je suis là pour vous aider !
+</code></pre></div></div>
+
+<p>L’agent a acquis une capacité. Mais regardez le prix. Sans outil, une question d’une phrase courte coûtait 17 jetons. Avec un seul outil branché, le premier appel en coûte 559, <strong>avant même que l’outil serve</strong> : les instructions système générée du fait de la définition de l’outil partent avec chaque appel, que la question en ait besoin ou non. Et la même question sur le nom du PC demande deux appels au modèle au lieu d’un : 559, puis 631 jetons envoyés.</p>
+
+<h3 id="la-réponse-qui--ressemble-">La réponse qui « ressemble »</h3>
+
+<p>Chose promise, chose due. Si vous relancez l’agent Strands du début avec exactement la même question, il y a de fortes chances que vous n’obteniez pas le même texte (résultat). Les sections, les titres et les exemples changent d’une exécution à l’autre. <strong>Le modèle n’est pas déterministe</strong>.</p>
+
+<p>Avec un outil, j’ai constaté que ce n’est plus seulement le texte qui varie, mais aussi <strong>la décision</strong> d’utiliser ou non l’outil. Voici un exemple d’échange qui illustre l’incertitude sur le choix du modèle, si on le laisse décider, d’utiliser ou non un outil :</p>
+
+<div class="language-plaintext highlighter-rouge"><div class="highlight"><pre class="highlight"><code>Votre question : Donne-moi le nom de mon ordinateur.
+[envoyés : 669 | reçus : 40 | stop : end_turn]
+
+La réponse : Le nom de votre ordinateur a déjà été récupéré juste avant ! Il s'agit de soradji-pc.
+
+Votre question : Donne-moi le nom de ma machine.
+[envoyés : 723 | reçus : 54 | stop : tool_use]
+    -&gt; outil demandé : get_hostname({})
+    &lt;- résultat (success) : soradji-pc
+[envoyés : 794 | reçus : 22 | stop : end_turn]
+
+La réponse : Le nom de votre machine est soradji-pc.
+</code></pre></div></div>
+
+<p>Dans cet exemple, pour « ordinateur », le modèle a réutilisé la réponse déjà présente dans l’historique. Pour « machine », il a rappelé l’outil. Même question, même contexte, deux comportements.</p>
+
+<p>Pour un nom de PC, c’est anodin. Pour l’état d’un cluster qui change à chaque minute, une réponse réutilisée est potentiellement périmée. Si on a besoin d’une garantie, on la met dans le code, pas dans le prompt. Nous en reparlerons dans un autre article/tutoriel. Nouvelle promesse !</p>
+
+<h2 id="la-descente-puis-latterrissage">La descente puis l’atterrissage</h2>
+
+<p>Revenons aux questions du départ.</p>
+
+<ul>
+  <li><strong>Qu’envoie l’agent au modèle ?</strong> Tout, à chaque appel : la question, l’historique complet, la définition des outils. <strong>Que reçoit-il ?</strong> Soit du texte, soit une demande d’outil structurée (nom, arguments, identifiant), accompagnée d’un motif d’arrêt.</li>
+  <li><strong>Qui décide de l’arrêt ?</strong> Le modèle le propose, en ne demandant plus d’outil. Le code/agent a le dernier mot, avec ses limites.</li>
+  <li><strong>Qui gère la mémoire ?</strong> Le code/agent. Le modèle est sans état : 17, puis 160, puis 222 jetons envoyés pour trois questions.</li>
+  <li><strong>Combien ça coûte ?</strong> Une question d’une ligne : 17 jetons. Un outil branché : 559 avant même de servir. Une question qui utilise l’outil : deux appels, 559 puis 631.</li>
+</ul>
+
+<p>En mettant en œuvre notre propre boucle, nous sommes en mesure d’obtenir un certain nombre de réponses concrètes à nos questions posées en début de ce billet. Évidemment, l’utilisation d’orchestrateurs (LangGraph, Strands, etc.) reste de mise selon le contexte et les besoins. Mais maintenant, comme un pilote d’aéronef, nous savons reprendre le contrôle si le pilote automatique venait à manquer ou à tomber en panne.</p>
+
+<h2 id="quelques-références-utilisées-pour-cet-article">Quelques références utilisées pour cet article</h2>
+
+<ul>
+  <li><a href="https://strandsagents.com/docs/user-guide/sdk/quickstart/python/" target="_blank" rel="noopener">Strands Agents, démarrage rapide en Python</a></li>
+  <li><a href="https://strandsagents.com/docs/learning/how-agents-really-work/" target="_blank" rel="noopener">Strands Agents, How agents really work</a></li>
+  <li><a href="https://ampcode.com/how-to-build-an-agent" target="_blank" rel="noopener">How to Build an Agent</a>, Thorsten Ball, avril 2025</li>
+  <li><a href="https://docs.aws.amazon.com/bedrock/latest/userguide/tool-use-examples.html" target="_blank" rel="noopener">Converse API tool use examples</a>, documentation AWS</li>
+</ul>]]></content><author><name>El-Fadel Bonfoh</name></author><category term="IA" /><category term="LLM" /><category term="Agentique" /><summary type="html"><![CDATA[Comprendre les interactions clefs entre un agent IA et un modèle (LLM)]]></summary></entry><entry xml:lang="en"><title type="html">An AI agent is a loop. You still have to find it.</title><link href="https://elfadel.github.io/en/articles/ai-agent-loop-explained" rel="alternate" type="text/html" title="An AI agent is a loop. You still have to find it." /><published>2026-12-30T00:00:00+00:00</published><updated>2026-12-30T00:00:00+00:00</updated><id>https://elfadel.github.io/en/articles/ai-agent-loop-explained-en</id><content type="html" xml:base="https://elfadel.github.io/en/articles/ai-agent-loop-explained"><![CDATA[<p>One day, someone asked me: “What happens between a user’s request to an AI agent and that agent’s answer?” I went blank. For several seconds, I didn’t know what to say. Then I let out: “I have no <strong>concrete</strong> idea.”</p>
+
+<p>Yet I had used agentic application orchestrators like LangGraph or Strands many times. I then realized that, for all their power, these orchestrators were hiding most of what happens between the user’s request and the agent’s answer. So some questions remained without a precise answer. Here are four:</p>
+
+<ol>
+  <li>What does the agent send to the model (LLM), and what does it get back?</li>
+  <li>Who decides on the final answer, and therefore when the exchanges between the agent and the model stop?</li>
+  <li>Who manages memory, the thing that keeps the thread from one exchange to the next within a session?</li>
+  <li>How many tokens do a tool, an interaction between the agent and the model, or a user request cost?</li>
+</ol>
+
+<p>To answer these questions, I invite you to come aboard for a fairly classic and simple, but very instructive exercise: implementing an agent <strong>loop</strong> without a ready-made orchestrator. You’ll see, step by step, what really happens between a user’s request and the agent’s answer.</p>
+
+<p><strong>Instant concept</strong>: you will read and hear everywhere that an AI agent is simply a <strong>loop</strong> of exchanges between a regular program and an LLM. So yes, an AI agent is just that. Simple. And, as Thorsten Ball sums it up in one sentence in his article <a href="https://ampcode.com/how-to-build-an-agent" target="_blank" rel="noopener">The Emperor Has No Clothes</a>: “It’s an LLM, a loop, and enough tokens.”</p>
+
+<h2 id="the-climb-the-loop-with-an-orchestrator">The climb: the loop with an orchestrator</h2>
+
+<p>Before implementing our own loop, let’s take an orchestrator like Strands and see how simple it is to implement an AI agent:</p>
+
+<div class="language-python highlighter-rouge"><div class="highlight"><pre class="highlight"><code><span class="kn">from</span> <span class="n">strands</span> <span class="kn">import</span> <span class="n">Agent</span>
+
+<span class="n">agent</span> <span class="o">=</span> <span class="nc">Agent</span><span class="p">()</span>
+
+<span class="n">response</span> <span class="o">=</span> <span class="nf">agent</span><span class="p">(</span>
+    <span class="sh">"</span><span class="s">In 500 words maximum, what are the essential components of an agentic platform, and what tools are available to implement each of them?</span><span class="sh">"</span>
+<span class="p">)</span>
+
+<span class="nf">print</span><span class="p">(</span><span class="n">response</span><span class="p">)</span>
+</code></pre></div></div>
+
+<p>If all the <a href="https://strandsagents.com/docs/user-guide/sdk/quickstart/python/" target="_blank" rel="noopener">prerequisites</a> are met and you run this agent, you’ll get an answer that <strong>looks like</strong> this. I did say <em>looks like</em>; we’ll come back to it:</p>
+
+<div class="language-text highlighter-rouge"><div class="highlight"><pre class="highlight"><code># Essential components of an agentic platform
+
+## 1. The Reasoning Model (LLM Core)
+
+The agent's brain, responsible for understanding, planning and generating answers.
+[...]
+The choice of components depends on the use case: [...] for advanced RAG applications.# Essential components of an agentic platform
+
+## 1. The Reasoning Model (LLM Core)
+[...]
+</code></pre></div></div>
+
+<p>This code comes from Strands’ official site. Yet, at first glance at the output, you notice that the answer is printed twice. Why? Because, digging in, you realize that the call <code class="language-plaintext highlighter-rouge">agent()</code> doesn’t just process the question: <em>by default</em>, it also prints the answer itself, as it is generated. The <code class="language-plaintext highlighter-rouge">PrintingCallbackHandler</code> callback streams the model’s output. The last line, <code class="language-plaintext highlighter-rouge">print(response)</code>, is therefore redundant, unless you pass <code class="language-plaintext highlighter-rouge">callback_handler=None</code> to the agent. I’m struck that the very first of the first examples in the official documentation lets this detail slip, minor as it is. All in all, this gives a first finding that backs our initial “intuition”: an orchestrator does things that the agent’s code doesn’t show explicitly.</p>
+
+<p>Let’s go back to the four lines of code above. Can you tell which model (LLM) answers the question? Whether there even is one? How much did the answer cost? And where is the famous agent loop, which Strands nonetheless mentions in its <a href="https://strandsagents.com/docs/learning/how-agents-really-work/" target="_blank" rel="noopener">tutorial</a>: “This is already a working agent with <strong>a loop</strong>, just without tools”? I can’t see it anywhere.</p>
+
+<p>The answers exist, of course. But they’re hidden behind the call to <code class="language-plaintext highlighter-rouge">agent()</code>. To find them, you have to dig through Strands’ <a href="https://github.com/strands-agents/harness-sdk/blob/884089d4aed79d3f789d5b1f13cd6fb27e50b79e/strands-py/src/strands/agent/agent.py#L240" target="_blank" rel="noopener">source code</a> or <a href="https://strandsagents.com/docs/api/python/strands.agent.agent/" target="_blank" rel="noopener">documentation</a>. Rather than reading thousands of lines of (other people’s) code, let’s write our own, step by step.</p>
+
+<h2 id="cruise-our-loop-without-an-orchestrator">Cruise: our loop without an orchestrator</h2>
+
+<h3 id="prerequisites">Prerequisites</h3>
+
+<p>You need access to a model (LLM). I used an AWS account with access to <strong><em>Claude Sonnet 4.6 from Anthropic</em></strong>, via <strong><em>Amazon Bedrock’s Converse API</em></strong>. The principle developed in this article applies to any other model, from a major cloud provider or deployed locally with Ollama, for example; only the calling code changes.</p>
+
+<p>The sessions below were run in French. I kept the questions and answers as they were, since the token counts depend on them.</p>
+
+<h3 id="the-loop-without-tools-or-usage-tracking">The loop without tools or usage tracking</h3>
+
+<p>Here is the same agent as the one written with Strands, with one difference: the user’s question (request) is typed in on the fly.</p>
+
+<div class="language-python highlighter-rouge"><div class="highlight"><pre class="highlight"><code><span class="kn">import</span> <span class="n">boto3</span>
+
+<span class="n">client</span> <span class="o">=</span> <span class="n">boto3</span><span class="p">.</span><span class="nf">client</span><span class="p">(</span><span class="sh">"</span><span class="s">bedrock-runtime</span><span class="sh">"</span><span class="p">,</span> <span class="n">region_name</span><span class="o">=</span><span class="sh">"</span><span class="s">eu-west-2</span><span class="sh">"</span><span class="p">)</span>
+<span class="n">MODEL_ID</span> <span class="o">=</span> <span class="sh">"</span><span class="s">anthropic.claude-sonnet-4-6</span><span class="sh">"</span>
+
+<span class="n">messages</span> <span class="o">=</span> <span class="p">[]</span>  <span class="c1"># all the memory of the conversation/session
+</span>
+
+<span class="k">def</span> <span class="nf">main</span><span class="p">():</span>
+    <span class="k">while</span> <span class="bp">True</span><span class="p">:</span>  <span class="c1"># the famous loop? No. This is the conversation loop
+</span>        <span class="n">user_input</span> <span class="o">=</span> <span class="nf">input</span><span class="p">(</span><span class="sh">"</span><span class="se">\n</span><span class="s">Votre question : </span><span class="sh">"</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">user_input</span><span class="p">.</span><span class="nf">strip</span><span class="p">().</span><span class="nf">lower</span><span class="p">()</span> <span class="ow">in</span> <span class="p">(</span><span class="sh">"</span><span class="s">exit</span><span class="sh">"</span><span class="p">,</span> <span class="sh">"</span><span class="s">quit</span><span class="sh">"</span><span class="p">):</span>
+            <span class="k">break</span>
+        <span class="n">messages</span><span class="p">.</span><span class="nf">append</span><span class="p">({</span><span class="sh">"</span><span class="s">role</span><span class="sh">"</span><span class="p">:</span> <span class="sh">"</span><span class="s">user</span><span class="sh">"</span><span class="p">,</span> <span class="sh">"</span><span class="s">content</span><span class="sh">"</span><span class="p">:</span> <span class="p">[{</span><span class="sh">"</span><span class="s">text</span><span class="sh">"</span><span class="p">:</span> <span class="n">user_input</span><span class="p">}]})</span>
+
+        <span class="n">response</span> <span class="o">=</span> <span class="n">client</span><span class="p">.</span><span class="nf">converse</span><span class="p">(</span><span class="n">modelId</span><span class="o">=</span><span class="n">MODEL_ID</span><span class="p">,</span> <span class="n">messages</span><span class="o">=</span><span class="n">messages</span><span class="p">)</span>
+
+        <span class="n">assistant_msg</span> <span class="o">=</span> <span class="n">response</span><span class="p">[</span><span class="sh">"</span><span class="s">output</span><span class="sh">"</span><span class="p">][</span><span class="sh">"</span><span class="s">message</span><span class="sh">"</span><span class="p">]</span>
+        <span class="n">messages</span><span class="p">.</span><span class="nf">append</span><span class="p">(</span><span class="n">assistant_msg</span><span class="p">)</span>
+
+        <span class="nf">print</span><span class="p">(</span><span class="sh">"</span><span class="se">\n</span><span class="s">La réponse : </span><span class="sh">"</span><span class="p">,</span> <span class="n">assistant_msg</span><span class="p">[</span><span class="sh">"</span><span class="s">content</span><span class="sh">"</span><span class="p">][</span><span class="mi">0</span><span class="p">][</span><span class="sh">"</span><span class="s">text</span><span class="sh">"</span><span class="p">])</span>
+
+
+<span class="k">if</span> <span class="n">__name__</span> <span class="o">==</span> <span class="sh">"</span><span class="s">__main__</span><span class="sh">"</span><span class="p">:</span>
+    <span class="nf">main</span><span class="p">()</span>
+</code></pre></div></div>
+
+<p>Here, at last, you can see the model used, and each interaction with it.</p>
+
+<p>While writing this code, I first annotated the <code class="language-plaintext highlighter-rouge">while True</code> as “the famous loop”. I was wrong. It’s the <strong>conversation</strong> loop: it simply waits for the next question. The <strong>agent</strong> loop, where the model and the code exchange without the user, doesn’t exist yet. It only appears with the first tool. But first, let’s talk cost.</p>
+
+<h3 id="the-cost-of-exchanges-with-the-model">The cost of exchanges with the model</h3>
+
+<p>Let’s add two lines, right after the <code class="language-plaintext highlighter-rouge">print</code>, to track token consumption on each call:</p>
+
+<div class="language-python highlighter-rouge"><div class="highlight"><pre class="highlight"><code>        <span class="n">usage</span> <span class="o">=</span> <span class="n">response</span><span class="p">[</span><span class="sh">"</span><span class="s">usage</span><span class="sh">"</span><span class="p">]</span>
+        <span class="nf">print</span><span class="p">(</span><span class="sa">f</span><span class="sh">"</span><span class="s">[envoyés : </span><span class="si">{</span><span class="n">usage</span><span class="p">[</span><span class="sh">'</span><span class="s">inputTokens</span><span class="sh">'</span><span class="p">]</span><span class="si">}</span><span class="s"> | reçus : </span><span class="si">{</span><span class="n">usage</span><span class="p">[</span><span class="sh">'</span><span class="s">outputTokens</span><span class="sh">'</span><span class="p">]</span><span class="si">}</span><span class="s">]</span><span class="sh">"</span><span class="p">)</span>
+</code></pre></div></div>
+
+<p>Run this code and start, for example, this dialogue:</p>
+
+<div class="language-text highlighter-rouge"><div class="highlight"><pre class="highlight"><code>Votre question : Quel est le nom de mon PC ?
+
+La réponse : Je n'ai pas accès aux informations sur votre ordinateur, comme son nom. [...]
+- Linux : Taper `hostname` dans le terminal
+[envoyés : 17 | reçus : 129]
+
+Votre question : Mon PC s'appelle Soradji.
+
+La réponse : Merci pour l'information ! Votre PC s'appelle donc Soradji. [...]
+[envoyés : 160 | reçus : 49]
+
+Votre question : Quel est le nom de mon PC ?
+
+La réponse : D'après ce que vous m'avez dit précédemment, votre PC s'appelle Soradji.
+[envoyés : 222 | reçus : 36]
+</code></pre></div></div>
+
+<p>First finding: the number of tokens the agent sends to the model grows with each exchange: 17, then 160, then 222. That makes sense: on each call, the agent sends the user’s request <strong>and the whole history</strong>.</p>
+
+<p>Second finding: the first time, the model doesn’t know my PC’s name and suggests a way to find it. Once I’ve given it, it answers correctly. Yet it didn’t memorize it: my code sends it back, with the whole history, on every call. The model is stateless; the agent gives it a memory. And that memory is paid for on every turn.</p>
+
+<h3 id="a-first-tool-the-agent-loop-appears">A first tool: the agent loop appears</h3>
+
+<p>What if the agent could find our PC’s name on its own? For that, we need to add what the agentic ecosystem calls a tool. Here is the full code:</p>
+
+<div class="language-python highlighter-rouge"><div class="highlight"><pre class="highlight"><code><span class="kn">import</span> <span class="n">socket</span>
+<span class="kn">import</span> <span class="n">boto3</span>
+
+<span class="n">client</span> <span class="o">=</span> <span class="n">boto3</span><span class="p">.</span><span class="nf">client</span><span class="p">(</span><span class="sh">"</span><span class="s">bedrock-runtime</span><span class="sh">"</span><span class="p">,</span> <span class="n">region_name</span><span class="o">=</span><span class="sh">"</span><span class="s">eu-west-2</span><span class="sh">"</span><span class="p">)</span>
+<span class="n">MODEL_ID</span> <span class="o">=</span> <span class="sh">"</span><span class="s">anthropic.claude-sonnet-4-6</span><span class="sh">"</span>
+<span class="n">MAX_TOOL_TURNS</span> <span class="o">=</span> <span class="mi">5</span>
+
+
+<span class="n">tool_config</span> <span class="o">=</span> <span class="p">{</span>
+    <span class="sh">"</span><span class="s">tools</span><span class="sh">"</span><span class="p">:</span> <span class="p">[</span>
+        <span class="p">{</span>
+            <span class="sh">"</span><span class="s">toolSpec</span><span class="sh">"</span><span class="p">:</span> <span class="p">{</span>
+                <span class="sh">"</span><span class="s">name</span><span class="sh">"</span><span class="p">:</span> <span class="sh">"</span><span class="s">get_hostname</span><span class="sh">"</span><span class="p">,</span>
+                <span class="sh">"</span><span class="s">description</span><span class="sh">"</span><span class="p">:</span> <span class="sh">"</span><span class="s">Get the hostname of the computer the user is working on.</span><span class="sh">"</span><span class="p">,</span>
+                <span class="sh">"</span><span class="s">inputSchema</span><span class="sh">"</span><span class="p">:</span> <span class="p">{</span><span class="sh">"</span><span class="s">json</span><span class="sh">"</span><span class="p">:</span> <span class="p">{</span><span class="sh">"</span><span class="s">type</span><span class="sh">"</span><span class="p">:</span> <span class="sh">"</span><span class="s">object</span><span class="sh">"</span><span class="p">,</span> <span class="sh">"</span><span class="s">properties</span><span class="sh">"</span><span class="p">:</span> <span class="p">{}}},</span>
+            <span class="p">}</span>
+        <span class="p">},</span>
+    <span class="p">]</span>
+<span class="p">}</span>
+
+
+<span class="k">def</span> <span class="nf">get_hostname</span><span class="p">():</span>
+    <span class="k">return</span> <span class="n">socket</span><span class="p">.</span><span class="nf">gethostname</span><span class="p">()</span>
+
+
+<span class="n">TOOLS</span> <span class="o">=</span> <span class="p">{</span><span class="sh">"</span><span class="s">get_hostname</span><span class="sh">"</span><span class="p">:</span> <span class="n">get_hostname</span><span class="p">}</span>
+
+
+<span class="k">def</span> <span class="nf">run_tool</span><span class="p">(</span><span class="n">name</span><span class="p">,</span> <span class="n">args</span><span class="p">):</span>
+    <span class="k">if</span> <span class="n">name</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">TOOLS</span><span class="p">:</span>
+        <span class="k">return</span> <span class="p">{</span><span class="sh">"</span><span class="s">text</span><span class="sh">"</span><span class="p">:</span> <span class="sa">f</span><span class="sh">"</span><span class="s">Unknown tool: </span><span class="si">{</span><span class="n">name</span><span class="si">}</span><span class="s">. Available: </span><span class="si">{</span><span class="nf">list</span><span class="p">(</span><span class="n">TOOLS</span><span class="p">)</span><span class="si">}</span><span class="sh">"</span><span class="p">},</span> <span class="sh">"</span><span class="s">error</span><span class="sh">"</span>
+
+    <span class="k">try</span><span class="p">:</span>
+        <span class="k">return</span> <span class="p">{</span><span class="sh">"</span><span class="s">text</span><span class="sh">"</span><span class="p">:</span> <span class="nf">str</span><span class="p">(</span><span class="n">TOOLS</span><span class="p">[</span><span class="n">name</span><span class="p">](</span><span class="o">**</span><span class="n">args</span><span class="p">))},</span> <span class="sh">"</span><span class="s">success</span><span class="sh">"</span>
+    <span class="k">except</span> <span class="nb">Exception</span> <span class="k">as</span> <span class="n">e</span><span class="p">:</span>
+        <span class="k">return</span> <span class="p">{</span><span class="sh">"</span><span class="s">text</span><span class="sh">"</span><span class="p">:</span> <span class="sa">f</span><span class="sh">"</span><span class="s">Error: </span><span class="si">{</span><span class="n">e</span><span class="si">}</span><span class="sh">"</span><span class="p">},</span> <span class="sh">"</span><span class="s">error</span><span class="sh">"</span>
+
+
+<span class="k">def</span> <span class="nf">call_model</span><span class="p">(</span><span class="n">messages</span><span class="p">):</span>
+    <span class="n">response</span> <span class="o">=</span> <span class="n">client</span><span class="p">.</span><span class="nf">converse</span><span class="p">(</span>
+        <span class="n">modelId</span><span class="o">=</span><span class="n">MODEL_ID</span><span class="p">,</span> <span class="n">messages</span><span class="o">=</span><span class="n">messages</span><span class="p">,</span> <span class="n">toolConfig</span><span class="o">=</span><span class="n">tool_config</span>
+    <span class="p">)</span>
+    <span class="n">usage</span> <span class="o">=</span> <span class="n">response</span><span class="p">[</span><span class="sh">"</span><span class="s">usage</span><span class="sh">"</span><span class="p">]</span>
+    <span class="nf">print</span><span class="p">(</span>
+        <span class="sa">f</span><span class="sh">"</span><span class="s">[envoyés : </span><span class="si">{</span><span class="n">usage</span><span class="p">[</span><span class="sh">'</span><span class="s">inputTokens</span><span class="sh">'</span><span class="p">]</span><span class="si">}</span><span class="s"> | reçus : </span><span class="si">{</span><span class="n">usage</span><span class="p">[</span><span class="sh">'</span><span class="s">outputTokens</span><span class="sh">'</span><span class="p">]</span><span class="si">}</span><span class="s"> | stop : </span><span class="si">{</span><span class="n">response</span><span class="p">[</span><span class="sh">'</span><span class="s">stopReason</span><span class="sh">'</span><span class="p">]</span><span class="si">}</span><span class="s">]</span><span class="sh">"</span>
+    <span class="p">)</span>
+    <span class="k">return</span> <span class="n">response</span>
+
+
+<span class="k">def</span> <span class="nf">main</span><span class="p">():</span>
+    <span class="n">messages</span> <span class="o">=</span> <span class="p">[]</span>
+    <span class="k">while</span> <span class="bp">True</span><span class="p">:</span>  <span class="c1"># conversation/session loop
+</span>        <span class="n">user_input</span> <span class="o">=</span> <span class="nf">input</span><span class="p">(</span><span class="sh">"</span><span class="se">\n</span><span class="s">Votre question : </span><span class="sh">"</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">user_input</span><span class="p">.</span><span class="nf">strip</span><span class="p">().</span><span class="nf">lower</span><span class="p">()</span> <span class="ow">in</span> <span class="p">(</span><span class="sh">"</span><span class="s">exit</span><span class="sh">"</span><span class="p">,</span> <span class="sh">"</span><span class="s">quit</span><span class="sh">"</span><span class="p">):</span>
+            <span class="k">break</span>
+        <span class="n">messages</span><span class="p">.</span><span class="nf">append</span><span class="p">({</span><span class="sh">"</span><span class="s">role</span><span class="sh">"</span><span class="p">:</span> <span class="sh">"</span><span class="s">user</span><span class="sh">"</span><span class="p">,</span> <span class="sh">"</span><span class="s">content</span><span class="sh">"</span><span class="p">:</span> <span class="p">[{</span><span class="sh">"</span><span class="s">text</span><span class="sh">"</span><span class="p">:</span> <span class="n">user_input</span><span class="p">}]})</span>
+
+        <span class="n">response</span> <span class="o">=</span> <span class="nf">call_model</span><span class="p">(</span><span class="n">messages</span><span class="p">)</span>
+
+        <span class="n">turns</span> <span class="o">=</span> <span class="mi">0</span>
+        <span class="k">while</span> <span class="n">response</span><span class="p">[</span><span class="sh">"</span><span class="s">stopReason</span><span class="sh">"</span><span class="p">]</span> <span class="o">==</span> <span class="sh">"</span><span class="s">tool_use</span><span class="sh">"</span><span class="p">:</span>  <span class="c1"># at last, the famous loop
+</span>            <span class="n">turns</span> <span class="o">+=</span> <span class="mi">1</span>
+            <span class="k">if</span> <span class="n">turns</span> <span class="o">&gt;</span> <span class="n">MAX_TOOL_TURNS</span><span class="p">:</span>
+                <span class="k">raise</span> <span class="nc">RuntimeError</span><span class="p">(</span><span class="sh">"</span><span class="s">Trop d</span><span class="sh">'</span><span class="s">appels d</span><span class="sh">'</span><span class="s">outils, j</span><span class="sh">'</span><span class="s">arrête.</span><span class="sh">"</span><span class="p">)</span>
+            <span class="n">assistant_msg</span> <span class="o">=</span> <span class="n">response</span><span class="p">[</span><span class="sh">"</span><span class="s">output</span><span class="sh">"</span><span class="p">][</span><span class="sh">"</span><span class="s">message</span><span class="sh">"</span><span class="p">]</span>
+            <span class="n">messages</span><span class="p">.</span><span class="nf">append</span><span class="p">(</span><span class="n">assistant_msg</span><span class="p">)</span>
+
+            <span class="n">tool_results</span> <span class="o">=</span> <span class="p">[]</span>
+            <span class="k">for</span> <span class="n">block</span> <span class="ow">in</span> <span class="n">assistant_msg</span><span class="p">[</span><span class="sh">"</span><span class="s">content</span><span class="sh">"</span><span class="p">]:</span>
+                <span class="k">if</span> <span class="sh">"</span><span class="s">toolUse</span><span class="sh">"</span> <span class="ow">in</span> <span class="n">block</span><span class="p">:</span>
+                    <span class="n">tool</span> <span class="o">=</span> <span class="n">block</span><span class="p">[</span><span class="sh">"</span><span class="s">toolUse</span><span class="sh">"</span><span class="p">]</span>
+                    <span class="nf">print</span><span class="p">(</span><span class="sa">f</span><span class="sh">"</span><span class="s">    -&gt; outil demandé : </span><span class="si">{</span><span class="n">tool</span><span class="p">[</span><span class="sh">'</span><span class="s">name</span><span class="sh">'</span><span class="p">]</span><span class="si">}</span><span class="s">(</span><span class="si">{</span><span class="n">tool</span><span class="p">[</span><span class="sh">'</span><span class="s">input</span><span class="sh">'</span><span class="p">]</span><span class="si">}</span><span class="s">)</span><span class="sh">"</span><span class="p">)</span>
+                    <span class="n">content</span><span class="p">,</span> <span class="n">status</span> <span class="o">=</span> <span class="nf">run_tool</span><span class="p">(</span><span class="n">tool</span><span class="p">[</span><span class="sh">"</span><span class="s">name</span><span class="sh">"</span><span class="p">],</span> <span class="n">tool</span><span class="p">[</span><span class="sh">"</span><span class="s">input</span><span class="sh">"</span><span class="p">])</span>
+                    <span class="nf">print</span><span class="p">(</span><span class="sa">f</span><span class="sh">"</span><span class="s">    &lt;- résultat (</span><span class="si">{</span><span class="n">status</span><span class="si">}</span><span class="s">) : </span><span class="si">{</span><span class="n">content</span><span class="p">[</span><span class="sh">'</span><span class="s">text</span><span class="sh">'</span><span class="p">][</span><span class="si">:</span><span class="mi">200</span><span class="p">]</span><span class="si">}</span><span class="sh">"</span><span class="p">)</span>
+                    <span class="n">tool_results</span><span class="p">.</span><span class="nf">append</span><span class="p">(</span>
+                        <span class="p">{</span>
+                            <span class="sh">"</span><span class="s">toolResult</span><span class="sh">"</span><span class="p">:</span> <span class="p">{</span>
+                                <span class="sh">"</span><span class="s">toolUseId</span><span class="sh">"</span><span class="p">:</span> <span class="n">tool</span><span class="p">[</span><span class="sh">"</span><span class="s">toolUseId</span><span class="sh">"</span><span class="p">],</span>
+                                <span class="sh">"</span><span class="s">content</span><span class="sh">"</span><span class="p">:</span> <span class="p">[</span><span class="n">content</span><span class="p">],</span>
+                                <span class="sh">"</span><span class="s">status</span><span class="sh">"</span><span class="p">:</span> <span class="n">status</span><span class="p">,</span>
+                            <span class="p">}</span>
+                        <span class="p">}</span>
+                    <span class="p">)</span>
+
+            <span class="n">messages</span><span class="p">.</span><span class="nf">append</span><span class="p">({</span><span class="sh">"</span><span class="s">role</span><span class="sh">"</span><span class="p">:</span> <span class="sh">"</span><span class="s">user</span><span class="sh">"</span><span class="p">,</span> <span class="sh">"</span><span class="s">content</span><span class="sh">"</span><span class="p">:</span> <span class="n">tool_results</span><span class="p">})</span>
+            <span class="n">response</span> <span class="o">=</span> <span class="nf">call_model</span><span class="p">(</span><span class="n">messages</span><span class="p">)</span>
+
+        <span class="n">final_msg</span> <span class="o">=</span> <span class="n">response</span><span class="p">[</span><span class="sh">"</span><span class="s">output</span><span class="sh">"</span><span class="p">][</span><span class="sh">"</span><span class="s">message</span><span class="sh">"</span><span class="p">]</span>
+        <span class="n">messages</span><span class="p">.</span><span class="nf">append</span><span class="p">(</span><span class="n">final_msg</span><span class="p">)</span>
+        <span class="n">text</span> <span class="o">=</span> <span class="sh">""</span><span class="p">.</span><span class="nf">join</span><span class="p">(</span><span class="n">b</span><span class="p">[</span><span class="sh">"</span><span class="s">text</span><span class="sh">"</span><span class="p">]</span> <span class="k">for</span> <span class="n">b</span> <span class="ow">in</span> <span class="n">final_msg</span><span class="p">[</span><span class="sh">"</span><span class="s">content</span><span class="sh">"</span><span class="p">]</span> <span class="k">if</span> <span class="sh">"</span><span class="s">text</span><span class="sh">"</span> <span class="ow">in</span> <span class="n">b</span><span class="p">)</span>
+        <span class="nf">print</span><span class="p">(</span><span class="sh">"</span><span class="se">\n</span><span class="s">La réponse : </span><span class="sh">"</span><span class="p">,</span> <span class="n">text</span><span class="p">)</span>
+
+
+<span class="k">if</span> <span class="n">__name__</span> <span class="o">==</span> <span class="sh">"</span><span class="s">__main__</span><span class="sh">"</span><span class="p">:</span>
+    <span class="nf">main</span><span class="p">()</span>
+</code></pre></div></div>
+
+<p>Here it is, at last, in plain sight: the agent loop, <code class="language-plaintext highlighter-rouge">while response["stopReason"] == "tool_use"</code>. As long as the model asks for a tool, the code runs it, sends back the result with the same identifier, then calls the model again. The model <strong>proposes</strong> the end, by no longer asking for a tool. The code keeps the <strong>last word</strong>, with <code class="language-plaintext highlighter-rouge">MAX_TOOL_TURNS</code>.</p>
+
+<p>When run:</p>
+
+<div class="language-text highlighter-rouge"><div class="highlight"><pre class="highlight"><code>Votre question : Quel est le nom de mon PC?
+[envoyés : 559 | reçus : 55 | stop : tool_use]
+    -&gt; outil demandé : get_hostname({})
+    &lt;- résultat (success) : soradji-pc
+[envoyés : 631 | reçus : 21 | stop : end_turn]
+
+La réponse :  Le nom de votre PC est **soradji-pc**. 😊
+
+Votre question : Merci.
+[envoyés : 662 | reçus : 36 | stop : end_turn]
+
+La réponse :  De rien ! 😊 N'hésitez pas si vous avez d'autres questions. Je suis là pour vous aider !
+</code></pre></div></div>
+
+<p>The agent gained a capability. But look at the price. Without a tool, a short one-sentence question cost 17 tokens. With a single tool plugged in, the first call costs 559, <strong>before the tool is even used</strong>: the system instructions generated by the tool definition go with every call, whether the question needs them or not. And the same question about the PC’s name takes two calls to the model instead of one: 559, then 631 tokens sent.</p>
+
+<h3 id="the-answer-that-looks-like">The answer that “looks like”</h3>
+
+<p>A promise is a promise. If you rerun the Strands agent from the beginning with exactly the same question, chances are you won’t get the same text (result). The sections, titles and examples change from one run to the next. <strong>The model is not deterministic.</strong></p>
+
+<p>With a tool, I noticed that it’s no longer just the text that varies, but also the <strong>decision</strong> whether or not to use the tool. Here is an exchange that shows how uncertain the model’s choice to use a tool is, when you let it decide:</p>
+
+<div class="language-text highlighter-rouge"><div class="highlight"><pre class="highlight"><code>Votre question : Donne-moi le nom de mon ordinateur.
+[envoyés : 669 | reçus : 40 | stop : end_turn]
+
+La réponse : Le nom de votre ordinateur a déjà été récupéré juste avant ! Il s'agit de soradji-pc.
+
+Votre question : Donne-moi le nom de ma machine.
+[envoyés : 723 | reçus : 54 | stop : tool_use]
+    -&gt; outil demandé : get_hostname({})
+    &lt;- résultat (success) : soradji-pc
+[envoyés : 794 | reçus : 22 | stop : end_turn]
+
+La réponse : Le nom de votre machine est soradji-pc.
+</code></pre></div></div>
+
+<p>In this example, for “ordinateur” (computer), the model reused the answer already in the history. For “machine”, it called the tool again. Same question, same context, two behaviors.</p>
+
+<p>For a PC name, it doesn’t matter. For the state of a cluster that changes every minute, a reused answer is potentially stale. If you need a guarantee, put it in the code, not in the prompt. We’ll come back to this in another article. A new promise!</p>
+
+<h2 id="descent-and-landing">Descent and landing</h2>
+
+<p>Let’s go back to the questions from the start.</p>
+
+<ul>
+  <li><strong>What does the agent send to the model?</strong> Everything, on every call: the question, the full history, the tool definitions. <strong>What does it get back?</strong> Either text, or a structured tool request (name, arguments, identifier), along with a stop reason.</li>
+  <li><strong>Who decides when to stop?</strong> The model proposes it, by no longer asking for a tool. The code (the agent) has the last word, with its limits.</li>
+  <li><strong>Who manages memory?</strong> The code (the agent). The model is stateless: 17, then 160, then 222 tokens sent for three questions.</li>
+  <li><strong>What does it cost?</strong> A one-line question: 17 tokens. One tool plugged in: 559, before it’s even used. A question that uses the tool: two calls, 559 then 631.</li>
+</ul>
+
+<p>By implementing our own loop, we got concrete answers to the questions asked at the start of this post. Of course, orchestrators (LangGraph, Strands, etc.) still have their place, depending on context and needs. But now, like an aircraft pilot, we know how to take back control if the autopilot fails.</p>
+
+<h2 id="a-few-references-used-for-this-article">A few references used for this article</h2>
+
+<ul>
+  <li><a href="https://strandsagents.com/docs/user-guide/sdk/quickstart/python/" target="_blank" rel="noopener">Strands Agents, Python quickstart</a></li>
+  <li><a href="https://strandsagents.com/docs/learning/how-agents-really-work/" target="_blank" rel="noopener">Strands Agents, How agents really work</a></li>
+  <li><a href="https://ampcode.com/how-to-build-an-agent" target="_blank" rel="noopener">How to Build an Agent</a>, Thorsten Ball, April 2025</li>
+  <li><a href="https://docs.aws.amazon.com/bedrock/latest/userguide/tool-use-examples.html" target="_blank" rel="noopener">Converse API tool use examples</a>, AWS documentation</li>
+</ul>]]></content><author><name>El-Fadel Bonfoh</name></author><category term="AI" /><category term="LLM" /><category term="Agentic" /><summary type="html"><![CDATA[Understanding the key interactions between an AI Agent and a model (LLM)]]></summary></entry><entry xml:lang="fr"><title type="html">Git: Stratégies de branches</title><link href="https://elfadel.github.io/articles/strategies-branche-git" rel="alternate" type="text/html" title="Git: Stratégies de branches" /><published>2026-05-23T00:00:00+00:00</published><updated>2026-05-23T00:00:00+00:00</updated><id>https://elfadel.github.io/articles/strategies-branche-git</id><content type="html" xml:base="https://elfadel.github.io/articles/strategies-branche-git"><![CDATA[<p>Vincent Driessen a publié <em>A successful Git branching model</em> en 2010. Depuis, la communauté n’a pas vraiment cessé d’en débattre. GitFlow, GitHub Flow, GitLab Flow, Trunk-Based Development, OneFlow, GitFlow « simplifié » — chaque modèle a ses défenseurs, ses articles, ses keynotes de conférence, et ses fils interminables sur Reddit.</p>
+
+<p>Cette inflation terminologique a une conséquence concrète : beaucoup d’équipes choisissent un modèle sans bien savoir ce qui le distingue des autres, ou pratiquent un hybride mal défini qu’elles continuent d’appeler « GitFlow » par commodité. L’objectif de cet article est simple : présenter rigoureusement les six modèles principaux, identifier ce qui les différencie <em>vraiment</em>, et te donner les éléments pour faire un choix informé.</p>
+
+<p>À la fin, on tirera quelques conclusions. Toutes ne sont pas confortables.</p>
+
+<h2 id="1-gitflow-le-modèle-original">1. GitFlow (le modèle original)</h2>
+
+<p><strong>Origine</strong> : Vincent Driessen, 2010.</p>
+
+<p>GitFlow est le modèle le plus structuré du lot. Il prévoit cinq types de branches :</p>
+
+<ul>
+  <li><code class="language-plaintext highlighter-rouge">main</code> (ou <code class="language-plaintext highlighter-rouge">master</code>) — reflète l’état de la production, chaque commit correspond à une release taguée.</li>
+  <li><code class="language-plaintext highlighter-rouge">develop</code> — branche d’intégration, où sont fusionnées les fonctionnalités terminées.</li>
+  <li><code class="language-plaintext highlighter-rouge">feature/*</code> — créées depuis <code class="language-plaintext highlighter-rouge">develop</code>, fusionnées dans <code class="language-plaintext highlighter-rouge">develop</code>.</li>
+  <li><code class="language-plaintext highlighter-rouge">release/*</code> — créées depuis <code class="language-plaintext highlighter-rouge">develop</code> pour stabiliser une version (corrections de bugs mineurs, mise à jour de la documentation, du numéro de version), puis fusionnées à la fois dans <code class="language-plaintext highlighter-rouge">main</code> et dans <code class="language-plaintext highlighter-rouge">develop</code>.</li>
+  <li><code class="language-plaintext highlighter-rouge">hotfix/*</code> — créées depuis <code class="language-plaintext highlighter-rouge">main</code> pour corriger un bug critique en production, fusionnées dans <code class="language-plaintext highlighter-rouge">main</code> <em>et</em> dans <code class="language-plaintext highlighter-rouge">develop</code>.</li>
+</ul>
+
+<p><strong>Cas d’usage type</strong> : logiciels avec releases versionnées, où plusieurs versions majeures peuvent coexister en production. Bibliothèques publiées, applications desktop, applications mobiles soumises à un store.</p>
+
+<p><strong>Compromis</strong> : structure lourde — cinq types de branches, doubles fusions pour les hotfix et les releases — mais réelle capacité à gérer des cycles de release planifiés et du support de versions parallèles.</p>
+
+<p><strong>Détail souvent oublié</strong> : Driessen lui-même a ajouté en 2020 un avertissement en haut de son article original, recommandant aux équipes pratiquant le déploiement continu d’envisager des modèles plus simples. Le créateur reconnaît que son modèle a été largement adopté dans des contextes où il n’apporte pas grand-chose.</p>
+
+<h2 id="2-gitflow-simplifié">2. GitFlow simplifié</h2>
+
+<p><strong>Origine</strong> : convergence pragmatique de la communauté, sans auteur unique.</p>
+
+<p>Le GitFlow simplifié conserve l’architecture à deux branches longues mais élimine les branches de release.</p>
+
+<p>Branches conservées :</p>
+
+<ul>
+  <li><code class="language-plaintext highlighter-rouge">main</code></li>
+  <li><code class="language-plaintext highlighter-rouge">develop</code></li>
+  <li><code class="language-plaintext highlighter-rouge">feature/*</code> (depuis <code class="language-plaintext highlighter-rouge">develop</code>, vers <code class="language-plaintext highlighter-rouge">develop</code>)</li>
+  <li><code class="language-plaintext highlighter-rouge">hotfix/*</code> (depuis <code class="language-plaintext highlighter-rouge">main</code>, vers <code class="language-plaintext highlighter-rouge">main</code> <em>et</em> <code class="language-plaintext highlighter-rouge">develop</code>)</li>
+</ul>
+
+<p>Branches éliminées : <code class="language-plaintext highlighter-rouge">release/*</code> — remplacées par des tags directement sur <code class="language-plaintext highlighter-rouge">main</code> — et <code class="language-plaintext highlighter-rouge">support/*</code>.</p>
+
+<p><strong>Cas d’usage type</strong> : équipes qui veulent une séparation entre travail en cours et code livré, sans avoir besoin d’une phase de stabilisation explicite avant chaque release.</p>
+
+<p><strong>Compromis</strong> : on conserve la double-fusion des hotfixes et la dette d’intégration permanente entre <code class="language-plaintext highlighter-rouge">develop</code> et <code class="language-plaintext highlighter-rouge">main</code>, mais on allège significativement le mental model.</p>
+
+<h2 id="3-github-flow">3. GitHub Flow</h2>
+
+<p><strong>Origine</strong> : Scott Chacon (GitHub), 2011.</p>
+
+<p>GitHub Flow est l’un des modèles les plus dépouillés possibles.</p>
+
+<p>Branches :</p>
+
+<ul>
+  <li><code class="language-plaintext highlighter-rouge">main</code></li>
+  <li>branches de feature courtes, créées depuis <code class="language-plaintext highlighter-rouge">main</code> et fusionnées dans <code class="language-plaintext highlighter-rouge">main</code> via pull request.</li>
+</ul>
+
+<p>Le principe fondamental : <code class="language-plaintext highlighter-rouge">main</code> est toujours déployable. Pas de branche <code class="language-plaintext highlighter-rouge">develop</code>, pas de branches de release, pas de phase de stabilisation. Une fonctionnalité est prête → PR → revue → CI → merge → déploiement.</p>
+
+<p><strong>Cas d’usage type</strong> : applications web, SaaS, équipes pratiquant la livraison continue.</p>
+
+<p><strong>Compromis</strong> : exige une CI rapide, une bonne couverture de tests, et une culture du déploiement fréquent. Mal adapté aux contextes avec releases versionnées ou support de plusieurs versions en parallèle.</p>
+
+<h2 id="4-gitlab-flow">4. GitLab Flow</h2>
+
+<p><strong>Origine</strong> : GitLab, vers 2014.</p>
+
+<p>GitLab Flow étend GitHub Flow en ajoutant des branches dédiées soit aux environnements, soit aux versions.</p>
+
+<p>Deux variantes principales :</p>
+
+<ul>
+  <li><strong>Environment branches</strong> : <code class="language-plaintext highlighter-rouge">main</code>, puis <code class="language-plaintext highlighter-rouge">pre-production</code>, puis <code class="language-plaintext highlighter-rouge">production</code>. Une fonctionnalité progresse d’une branche à l’autre au fur et à mesure qu’elle traverse les environnements.</li>
+  <li><strong>Release branches</strong> : <code class="language-plaintext highlighter-rouge">main</code>, puis <code class="language-plaintext highlighter-rouge">2-3-stable</code>, <code class="language-plaintext highlighter-rouge">2-4-stable</code>, etc., pour les produits qui doivent maintenir plusieurs versions en parallèle.</li>
+</ul>
+
+<p>Les branches de feature, comme dans GitHub Flow, sont courtes et viennent de <code class="language-plaintext highlighter-rouge">main</code>.</p>
+
+<p><strong>Cas d’usage type</strong> : équipes avec un pipeline de déploiement multi-environnements explicite, ou produits avec support de versions multiples sans la lourdeur complète de GitFlow.</p>
+
+<p><strong>Compromis</strong> : plus structuré que GitHub Flow, mais ajoute de la complexité de routage entre environnements ou versions.</p>
+
+<h2 id="5-trunk-based-development">5. Trunk-Based Development</h2>
+
+<p><strong>Origine</strong> : conceptualisé par Paul Hammant et d’autres comme un <em>label</em> pour la façon dont Google, Facebook et plusieurs grandes ingénieries fonctionnent depuis longtemps. Formalisé comme méthodologie publique dans les années 2010.</p>
+
+<p>Architecture : une seule branche longue (<code class="language-plaintext highlighter-rouge">main</code>, parfois <code class="language-plaintext highlighter-rouge">trunk</code>).</p>
+
+<p>Principes :</p>
+
+<ul>
+  <li>Tous les développeurs intègrent dans <code class="language-plaintext highlighter-rouge">main</code> au moins une fois par jour, idéalement plusieurs.</li>
+  <li>Les branches de feature, quand elles existent, vivent quelques heures à un ou deux jours maximum.</li>
+  <li>Les fonctionnalités plus larges sont livrées progressivement, protégées par des <strong>feature flags</strong>, désactivées en production jusqu’à ce qu’elles soient prêtes.</li>
+  <li>Pour les refactorisations de grande ampleur, on utilise le pattern <strong>branch by abstraction</strong> : on introduit une couche d’abstraction, on migre progressivement l’implémentation, puis on retire l’ancienne version.</li>
+</ul>
+
+<p><strong>Cas d’usage type</strong> : équipes pratiquant l’intégration et le déploiement continus, souvent dans de grandes ingénieries avec une CI très solide.</p>
+
+<p><strong>Compromis</strong> : exigence forte sur la qualité de la CI, la discipline des feature flags, et l’acceptation culturelle que du code en cours puisse vivre dans <code class="language-plaintext highlighter-rouge">main</code> (désactivé). En contrepartie, on élimine quasi totalement la dette d’intégration.</p>
+
+<h2 id="6-oneflow">6. OneFlow</h2>
+
+<p><strong>Origine</strong> : Adam Ruka, 2015.</p>
+
+<p>OneFlow est, pour simplifier, GitFlow sans la branche <code class="language-plaintext highlighter-rouge">develop</code>.</p>
+
+<p>Architecture :</p>
+
+<ul>
+  <li><code class="language-plaintext highlighter-rouge">main</code></li>
+  <li>branches de feature courtes (depuis <code class="language-plaintext highlighter-rouge">main</code>, vers <code class="language-plaintext highlighter-rouge">main</code>)</li>
+  <li>branches de release optionnelles (depuis <code class="language-plaintext highlighter-rouge">main</code>, pour stabiliser une version avant le tag)</li>
+  <li>branches de hotfix (depuis le tag de release, vers <code class="language-plaintext highlighter-rouge">main</code>)</li>
+</ul>
+
+<p>Les releases se font via un tag sur <code class="language-plaintext highlighter-rouge">main</code>, éventuellement précédé d’une branche de release courte pour la stabilisation.</p>
+
+<p><strong>Cas d’usage type</strong> : produits avec releases versionnées qui veulent éviter la double-fusion permanente du GitFlow original.</p>
+
+<p><strong>Compromis</strong> : moins prescriptif que GitFlow, plus structuré que GitHub Flow, sans la dette d’intégration <code class="language-plaintext highlighter-rouge">develop</code>/<code class="language-plaintext highlighter-rouge">main</code>.</p>
+
+<h2 id="ce-qui-distingue-vraiment-ces-modèles">Ce qui distingue vraiment ces modèles</h2>
+
+<p>Si on prend du recul sur ces six descriptions, on s’aperçoit qu’elles se ramènent à un petit nombre d’axes techniques :</p>
+
+<ol>
+  <li><strong>Nombre de branches longues</strong> : une seule (Trunk-Based, GitHub Flow, OneFlow) ou deux (GitFlow, GitFlow simplifié, parfois GitLab Flow).</li>
+  <li><strong>Modèle de release</strong> : continu (GitHub Flow, Trunk-Based) ou versionné (GitFlow, GitLab Flow avec release branches, OneFlow).</li>
+  <li><strong>Durée de vie des branches de feature</strong> : heures à jours (Trunk-Based, GitHub Flow) ou jours à semaines (GitFlow).</li>
+  <li><strong>Usage des feature flags</strong> : obligatoire (Trunk-Based) ou optionnel.</li>
+  <li><strong>Stabilité attendue de <code class="language-plaintext highlighter-rouge">main</code></strong> : toujours déployable (Trunk-Based, GitHub Flow) ou stable uniquement aux releases (GitFlow).</li>
+</ol>
+
+<p>Ces différences sont réelles. Elles ont des implications réelles sur la façon dont une équipe travaille au quotidien.</p>
+
+<p>Et pourtant.</p>
+
+<h2 id="la-conclusion-quon-naime-pas-tirer">La conclusion qu’on n’aime pas tirer</h2>
+
+<p>Voilà la partie inconfortable.</p>
+
+<p>En pratique, la plupart des équipes qui se déclarent « GitFlow » ont laissé leur branche <code class="language-plaintext highlighter-rouge">develop</code> mourir il y a deux ans et n’osent pas le dire publiquement. La plupart des équipes « Trunk-Based » n’intègrent pas vraiment plusieurs fois par jour par développeur — elles font du GitHub Flow avec une branche bien nommée. Beaucoup d’équipes « GitHub Flow » ont des feature branches qui vivent dix jours, ce qui les rapproche du GitFlow simplifié dans les faits.</p>
+
+<p>Le vrai constat technique, c’est que ces modèles décrivent des points sur un <strong>spectre continu</strong> : celui de la taille des lots d’intégration. À un bout du spectre, tout le monde intègre dans <code class="language-plaintext highlighter-rouge">main</code> plusieurs fois par jour, en très petits incréments, derrière feature flags. À l’autre bout, on accumule des semaines de travail dans des branches isolées avant de fusionner. Tous les modèles présentés ici se positionnent quelque part sur ce spectre, plus ou moins prescriptifs selon les cas.</p>
+
+<p>Donner un nom déposé à chaque segment de ce spectre crée l’illusion de catégories distinctes alors qu’il s’agit fondamentalement d’un curseur. Et la discussion sur « lequel choisir » occulte la vraie question : <em>quelle taille de lot d’intégration sert le mieux notre cadence de release et notre niveau de maturité technique ?</em></p>
+
+<h2 id="ce-qui-compte-vraiment">Ce qui compte vraiment</h2>
+
+<p>Dans l’expérience pratique, les facteurs qui déterminent si une équipe livre bien sont, par ordre approximatif d’importance :</p>
+
+<ol>
+  <li><strong>La qualité et la rapidité de la CI</strong>. Est-ce qu’elle attrape les vrais bugs ? Tourne-t-elle en moins de dix minutes ? Ces deux questions pèsent plus lourd dans la santé d’une équipe que le choix de modèle.</li>
+  <li><strong>La durée de vie effective des branches</strong>. Plus elles sont courtes, plus les fusions sont indolores, quel que soit le modèle revendiqué. Une équipe « GitFlow » avec des features qui durent quatre heures intégrera mieux qu’une équipe « Trunk-Based » avec des features de quatre jours.</li>
+  <li><strong>La discipline de revue de code</strong>. Les PR sont-elles revues rapidement et sérieusement, ou laissées en suspens trois jours avec un commentaire de complaisance à la fin ?</li>
+  <li><strong>La culture autour des feature flags</strong>. L’équipe sait-elle découpler le déploiement (mise en production technique) de l’activation (mise à disposition fonctionnelle) ?</li>
+  <li><strong>Le rapport collectif à <code class="language-plaintext highlighter-rouge">main</code></strong>. Est-ce que casser la branche principale est un événement banal qu’on corrige en cinq minutes, ou une alarme générale qui paralyse l’équipe et déclenche un post-mortem ?</li>
+</ol>
+
+<p>Ces cinq facteurs, dans cet ordre, pèsent beaucoup plus lourd dans la qualité de livraison que le nom du modèle qui figure sur le wiki interne.</p>
+
+<h2 id="conclusion">Conclusion</h2>
+
+<p>La question « GitFlow ou Trunk-Based ? » est mal posée. Les bonnes questions sont : à quelle vitesse tourne notre CI ? Combien de temps nos branches vivent-elles en moyenne ? Notre culture de revue est-elle saine ?</p>
+
+<p>Le choix du modèle reste utile dans deux contextes assez précis. Premièrement, les produits versionnés avec support de versions multiples : GitFlow ou OneFlow ont du sens, parce qu’ils donnent un cadre explicite pour gérer hotfixes et releases parallèles. Deuxièmement, les équipes très matures qui poussent l’intégration continue à fond : Trunk-Based avec discipline de feature flags est un investissement qui paie.</p>
+
+<p>Entre les deux — c’est-à-dire dans la majorité des contextes — la plupart des modèles donneront des résultats comparables si les fondamentaux sont en place, et des résultats également décevants s’ils ne le sont pas.</p>
+
+<p>Choisis le modèle le plus léger qui rentre dans ta cadence de release. Ensuite, oublie le label et concentre-toi sur les choses qui font vraiment la différence. Tu pourras toujours te garder la keynote de conférence pour la rétro d’équipe.</p>]]></content><author><name>El-Fadel Bonfoh</name></author><category term="Git" /><category term="Delivery" /><category term="CI/CD" /><summary type="html"><![CDATA[GitFlow, GitHub Flow, Trunk-Based Development — ce qui les distingue vraiment et comment choisir selon votre contexte.]]></summary></entry><entry xml:lang="en"><title type="html">Emerging Generative AI Players in Europe</title><link href="https://elfadel.github.io/en/articles/european-generative-ai-actors" rel="alternate" type="text/html" title="Emerging Generative AI Players in Europe" /><published>2024-07-31T00:00:00+00:00</published><updated>2024-07-31T00:00:00+00:00</updated><id>https://elfadel.github.io/en/articles/european-generative-ai-actors-en</id><content type="html" xml:base="https://elfadel.github.io/en/articles/european-generative-ai-actors"><![CDATA[<p>Europe’s generative AI landscape is no longer theoretical. Several actors are now shipping models, APIs, and enterprise delivery options with distinct technical and business choices.</p>
+
+<p>This article reviews three representative players and highlights what matters from an architecture and platform perspective.</p>
+
+<h2 id="terminology-first-open-source-vs-open-weights">Terminology First: Open Source vs Open Weights</h2>
+
+<p>In AI, “open” is often ambiguous.</p>
+
+<ul>
+  <li><strong>Open Weights</strong>: model parameters are available, but not necessarily the full training code, data recipe, or reproducible pipeline.</li>
+  <li><strong>Open Source</strong>: both model logic and implementation artifacts are openly available for inspection and reuse.</li>
+</ul>
+
+<p>For platform teams, this distinction directly impacts auditability, portability, and vendor risk.</p>
+
+<h2 id="mistral-ai-performance-and-product-packaging">Mistral AI: Performance and Product Packaging</h2>
+
+<p>Mistral provides multiple access modes: managed API, cloud-hosted offerings, and deployable model artifacts for customer-managed environments.</p>
+
+<p>Its model strategy includes sparse Mixture-of-Experts architectures, designed to optimize quality-to-cost ratios.</p>
+
+<h3 id="operational-implications">Operational implications</h3>
+
+<ul>
+  <li>API mode accelerates time-to-value but increases provider dependency.</li>
+  <li>Self-hosted mode improves control but raises infra and security complexity.</li>
+  <li>Governance teams should define a clear selection matrix per workload class.</li>
+</ul>
+
+<h2 id="kyutai-open-science-ambition-and-multimodality">Kyutai: Open Science Ambition and Multimodality</h2>
+
+<p>Kyutai positions itself as an open research-driven lab and focuses on multimodal models, including voice-native interaction.</p>
+
+<h3 id="why-this-is-technically-important">Why this is technically important</h3>
+
+<ul>
+  <li>Voice models introduce latency constraints that differ from text-only LLMs.</li>
+  <li>Real-time interaction pipelines require stricter observability and QoS monitoring.</li>
+  <li>Multimodal systems need stronger data-governance boundaries.</li>
+</ul>
+
+<h2 id="aleph-alpha-and-sovereignty-narratives">Aleph Alpha and Sovereignty Narratives</h2>
+
+<p>European players like Aleph Alpha emphasize sovereignty, compliance, and enterprise trust.</p>
+
+<h3 id="platform-perspective">Platform perspective</h3>
+
+<ul>
+  <li>Sovereignty is not only about hosting location; it also includes model lifecycle control.</li>
+  <li>Enterprise readiness depends on RBAC, audit logs, and policy enforcement around inference endpoints.</li>
+  <li>Integration with existing IAM and compliance workflows is often the true adoption bottleneck.</li>
+</ul>
+
+<h2 id="practical-selection-criteria">Practical Selection Criteria</h2>
+
+<p>When evaluating GenAI vendors in Europe, focus on:</p>
+
+<ul>
+  <li>Deployment model flexibility (API, private cloud, on-prem).</li>
+  <li>Transparency level (weights, code, evaluation evidence).</li>
+  <li>Security integration (secrets, IAM, network controls, audit trails).</li>
+  <li>Total operating cost beyond pure token pricing.</li>
+</ul>
+
+<h2 id="conclusion">Conclusion</h2>
+
+<p>Europe’s GenAI ecosystem is becoming structurally relevant. The winning strategy for engineering organizations is not hype-driven adoption, but architecture-driven selection: pick models and delivery modes that match your governance, latency, and operational constraints.</p>]]></content><author><name>El-Fadel Bonfoh</name></author><category term="AI" /><category term="Europe" /><category term="Open Weights" /><summary type="html"><![CDATA[A practical snapshot of Mistral AI, Kyutai, and Aleph Alpha through the lens of product architecture and deployment models.]]></summary></entry><entry xml:lang="fr"><title type="html">Les acteurs émergents de l’IA générative en Europe</title><link href="https://elfadel.github.io/articles/ue-ia-actors" rel="alternate" type="text/html" title="Les acteurs émergents de l’IA générative en Europe" /><published>2024-07-31T00:00:00+00:00</published><updated>2024-07-31T00:00:00+00:00</updated><id>https://elfadel.github.io/articles/ue-ia-actors</id><content type="html" xml:base="https://elfadel.github.io/articles/ue-ia-actors"><![CDATA[<h3 id="lia-générative-en-un-coup-dœil">L’IA générative en un coup d’œil</h3>
+<p>Une IA générative est une famille d’IA capable de générer de nouveaux contenus tels que des textes, des images, du son, etc. L’IA générative repose sur un ensemble d’outils dont les modèles d’apprentissage profond (Deep Learning) qui utilisent les <strong>réseaux neuronaux</strong>. Un réseau neuronal est caractérisé par plusieurs éléments, dont ses <strong>paramètres</strong> qui sont des valeurs numériques qui conditionnent le comportement, la complexité, et la qualité des résultats fournis par le modèle. Ainsi donc, les paramètres, le choix de leurs valeurs, ainsi que le processus qui conduit à trouver les valeurs appropriées,  sont aussi importants que le <strong>code</strong> des algorithmes. Aujourd’hui, il n’y a pas de consensus entre les principales parties prenantes de l’IA sur la définition exacte de la notion de “Open Source” dans le domaine de l’IA [1]. Néanmoins, il est largement convenu de qualifier de “<strong>Open Weights</strong>” un modèle dont seuls les paramètres sont libres d’accès et de “<strong>Open Source</strong>” un modèle dont et les paramètres, et le code sont libres d’accès. C’est cette terminologie que nous retiendrons dans le cadre de cet article.</p>
+
+<h3 id="mistral-ai-souffle-dinnovation">Mistral AI, souffle d’innovation</h3>
+<p>Fondée en avril 2023, <strong><em>Mistral AI</em></strong> est une jeune pousse française qui développe et met sur le marché des modèles performants d’IA générative, principalement à destination des développeurs. Les modèles développés par Mistral AI sont en partie destinés à des fins commerciales, tandis que l’autre partie est “semi-ouverte” à la communauté, c’est-à-dire qu’il s’agit là de modèles Open Weights.</p>
+
+<p>Le grand public peut avoir accès aux modèles développés par Mistral AI grâce à un agent conversationnel appelé “Le Chat”. Pour les développeurs et les entreprises, Mistral AI met à disposition leurs modèles de trois manières différentes:</p>
+
+<ul>
+  <li>
+    <p>Une <strong>API</strong> appelée “La Plateforme”. L’API repose sur un modèle, qui comme l’infrastructure Cloud qui l’héberge, sont déployés et gérés par Mistral AI.</p>
+  </li>
+  <li>
+    <p>Les modèles sont offerts sous forme de service cloud en suivant le paradigme <strong>Model-as-a-Service</strong>. Dans ce cas, seuls les modèles sont gérés par Mistral AI.</p>
+  </li>
+  <li>
+    <p>Les modèles sont enveloppés dans des <strong>images Docker</strong> que l’utilisateur pourra utiliser pour déployer les modèles dans une infrastructure Cloud que ce dernier gère. Ni les modèles, ni l’infrastructure Cloud ne sont gérés par Mistral AI.</p>
+  </li>
+</ul>
+
+<p>À date, le dernier modèle Open Weights de Mistral AI est nommée <strong>Mixtral 8x22B</strong>. Il s’agit d’une IA générative <strong>monomodale</strong> de type texte-à-texte, autrement dit le modèle se nourrit de texte et génère en retour du texte. Le modèle Mixtral 8x22B est basé sur une architecture d’IA connue sous le nom de <strong>SMoE</strong>, qui est un acronyme anglais signifiant Sparse Mixture of Experts.</p>
+
+<p>L’architecture SMoE repose sur un principe simple. Plutôt que d’envoyer une requête à tous les paramètres du modèle, la requête est reçue uniquement par un sous-ensemble de paramètres, appelé “expert”. Un peu comme si, au lieu d’adresser une question médicale tour à tour à tous les experts (avocat, historien, romancier, médecin, etc.) de votre ville, vous l’adressez directement à l’expert le plus à même d’y répondre, c’est-à-dire votre médecin. L’avantage qui se conçoit aisément est la rapidité du modèle et la baisse des coûts en termes de puissance de calcul nécessaire pour atteindre des performances élevées. La seule difficulté est de pouvoir judicieusement sélectionner l’expert ou l’ensemble des experts appropriés à une requête donnée. Ce choix est clef et dimensionne l’efficacité et la précision du modèle.</p>
+
+<h3 id="allo-la-terre-en-japonais-svp">Allo la terre… en japonais svp</h3>
+<p>En novembre 2023, un consortium composé de trois grands groupes lance <strong><em>Kyutai</em></strong>. Il s’agit d’un laboratoire français axé sur la démocratisation de l’IA (générative) par le développement de grands modèles multimodaux mis à disposition des acteurs de l’IA: la communauté scientifique des chercheurs, les développeurs, les entreprises, etc. Tous les modèles développés par Kyutai ont donc vocation à être Open Source.</p>
+
+<p>Le premier et seul modèle, à date, de Kyutai est nommé <strong>Moshi</strong> et a été développé en six mois. Moshi est une IA <strong>multimodale</strong> capable d’écouter et de produire de la voix ainsi que du texte. Le modèle se nourrit alors d’audio et en retour génère de l’audio et du texte. Un modèle audio présente plusieurs avantages, notamment celui d’être capable de l’analyse des humeurs et des émotions. Pour l’heure, il n’y a quasi pas d’information sur l’architecture technique sur laquelle se repose Moshi ni les algorithmes utilisés par ce dernier. Les auteurs ont promis de publier sous peu le code ainsi que les paramètres du modèle, ce qui en fera définitivement le premier modèle d’IA générative à commande vocale Open Source. Toutefois, dans la conférence de présentation de leur modèle, les auteurs ont indiqué que Moshi se reposait sur un attelage complexe entre un modèle Audio et un grand modèle de langage baptisé <strong>Hélium</strong> qui contient sept milliards de paramètres. Dans un anglicisme de convenance, on dirait qu’Hélium est un LLM 7B.</p>
+
+<p>Moshi est déployé et disponible pour le grand public à travers un agent conversationnel audio. Il n’y a pas encore d’API ni autres modèles de déploiement que cet agent conversationnel. Néanmoins, les auteurs de Moshi revendiquent qu’il serait à l’avenir possible de déployer et d’utiliser localement Moshi quand son code et ses paramètres seront publiés.</p>
+
+<h3 id="la-souveraineté-en-double">La souveraineté en double</h3>
+<p>À l’abri des projeteurs depuis 2019, date de sa création, <strong><em>Aleph Alpha</em></strong> a été propulsé sur le devant de la scène européenne et internationale avec la révélation au grand public de ChatGPT en 2022. Aleph Alpha est une startup Allemande développant des solutions d’IA (générative) à l’adresse des administrations publiques et des entreprises privées. Les fondateurs de la jeune pousse œuvrent à l’échelle européenne pour une IA souveraine et transparente sur les données sources utilisées pour générer des résultats. L’intégralité des modèles développés par Aleph Alpha est commerciale.</p>
+
+<p>Aleph Alpha développe une série de modèles d’IA générative baptisés <strong>Luminous-X</strong>, où le X peut prendre une des valeurs base, extended, supreme, et control. Certains modèles de la famille sont des IA génératives <strong>multimodales</strong> capables de se nourrir de texte et d’images, puis de produire du texte. Les chercheurs et les entreprises privés clients d’Aleph Alpha ont accès à chaque modèle de la famille Luminous au travers d’un agent conversationnel appelé “The Playground”. Par ailleurs, ces mêmes clients peuvent avoir accès à Luminous par une <strong>API</strong>. Enfin, à la demande, Aleph Alpha propose le déploiement <strong>on-premise</strong> de Luminous, c’est-à-dire la mise en exécution du modèle sur une infrastructure propre aux clients.</p>
+
+<p>Chaque modèle de la famille Luminous repose sur l’architecture dites des <strong>Transformers</strong>, plus précisément sa variante appelée “decoder-only transformer” ou encore “autoregressive transformer”. Un “Transformer” est un réseau neuronal composé de deux composants majeurs: un encodeur (<strong>encoder</strong> en anglais), et un décodeur (<strong>decoder</strong> en anglais). L’encodeur transforme la requête, l’entrée, en un format que le décodeur peut utiliser pour générer une réponse, la sortie. Concrètement, un décodeur ne pouvant pas travailler sur du texte, l’encodeur transforme toute requête exprimée en une séquence de mots vers une série de nombres. Le décodeur utilise par la suite cette série de nombres pour générer en retour une réponse constituée d’une séquence de mots. Comme son nom le suggère, un “decoder-only transformer” est une variante des “transformers” dans laquelle l’encodeur n’est pas nécessaire pour générer des réponses. Cette variante est adaptée à la génération de texte, qui est la tâche principale des modèles de langages décrites dans cet article.</p>
+
+<h3 id="à-retenir">À retenir</h3>
+<p>L’innovation, le partage, la souveraineté sont des marqueurs de l’écosystème européen de l’IA générative. Mettre en œuvre de nouvelles architectures IA tel que le fait Mistral AI. Stimuler la recherche en IA en rendant accessible les modèles comme l’ambitionne Kyutai. Et, dans le même temps, proposer des solutions qui garantissent l’indépendance des États européens vis-à-vis d’acteurs étrangers tel que le pousse Aleph Alpha. Tous ces ingrédients, pour faire recette, nécessiterait que l’investissement financier reste important et s’accroit dans les années à venir. Les investissements continueront-ils à suivre? L’Europe réussira-t-elle, sur l’IA, à se sortir du piège du cloud et des réseaux sociaux? Domaines dans lesquels, elle n’a produit aucun champion mondial.</p>]]></content><author><name>El-Fadel Bonfoh</name></author><category term="IA" /><category term="Open Source" /><category term="Europe" /><summary type="html"><![CDATA[Mistral AI, Kyutai/Moshi, Aleph Alpha : panorama des initiatives européennes en IA générative.]]></summary></entry><entry xml:lang="en"><title type="html">The EU and AI: Beyond Regulation</title><link href="https://elfadel.github.io/en/articles/eu-ai-public-research" rel="alternate" type="text/html" title="The EU and AI: Beyond Regulation" /><published>2024-06-09T00:00:00+00:00</published><updated>2024-06-09T00:00:00+00:00</updated><id>https://elfadel.github.io/en/articles/eu-ai-public-research-en</id><content type="html" xml:base="https://elfadel.github.io/en/articles/eu-ai-public-research"><![CDATA[<p>Europe is often portrayed as a regulatory power in AI. That view is only partially true. Over the last decade, the European Union has funded more than a thousand AI-related research initiatives across mobility, safety, democracy, healthcare, and environmental resilience.</p>
+
+<p>This article focuses on four representative projects and extracts practical lessons for engineers and architects.</p>
+
+<h2 id="solaris-ai-against-disinformation">SOLARIS: AI Against Disinformation</h2>
+
+<p>SOLARIS addresses disinformation, especially synthetic media and manipulated video content. The key insight is that a purely technical response is not enough: political behavior, social trust, and media dynamics are part of the system.</p>
+
+<h3 id="why-this-matters-for-devops-and-ai-teams">Why this matters for DevOps and AI teams</h3>
+
+<ul>
+  <li>Detection pipelines must combine ML classifiers with human escalation paths.</li>
+  <li>Incident response should include communication workflows, not only model confidence thresholds.</li>
+  <li>Auditability is critical: every moderation or classification decision should be traceable.</li>
+</ul>
+
+<h2 id="eithos-identity-theft-prevention-in-cyberspace">EITHOS: Identity-Theft Prevention in Cyberspace</h2>
+
+<p>EITHOS focuses on preventing, detecting, and investigating cyber identity theft. It combines AI-driven anomaly detection with tooling intended for both citizens and public authorities.</p>
+
+<h3 id="engineering-takeaways">Engineering takeaways</h3>
+
+<ul>
+  <li>Identity risk models are only useful when integrated with real operational processes.</li>
+  <li>False-positive management must be designed from day one.</li>
+  <li>Detection systems need explainability artifacts to be legally and operationally defensible.</li>
+</ul>
+
+<h2 id="procancer-i-ai-for-early-prostate-cancer-detection">ProCancer-I: AI for Early Prostate Cancer Detection</h2>
+
+<p>ProCancer-I uses large-scale datasets (thousands of patients and millions of images) to improve early and precise prostate cancer detection.</p>
+
+<h3 id="platform-implications">Platform implications</h3>
+
+<ul>
+  <li>Medical AI requires strict data lineage and model versioning.</li>
+  <li>MLOps pipelines must track data quality, not only model metrics.</li>
+  <li>Clinical settings require reproducibility and transparent model governance.</li>
+</ul>
+
+<h2 id="safers-ai-for-wildfire-prevention-and-response">SAFERS: AI for Wildfire Prevention and Response</h2>
+
+<p>SAFERS uses satellite feeds, sensors, topographic data, weather forecasts, and human reports to improve wildfire risk assessment and response.</p>
+
+<h3 id="architecture-lessons">Architecture lessons</h3>
+
+<ul>
+  <li>Multi-source ingestion demands robust schema governance.</li>
+  <li>Real-time prediction systems require explicit confidence and uncertainty handling.</li>
+  <li>Public-sector AI platforms should be designed for interoperability across agencies.</li>
+</ul>
+
+<h2 id="final-note">Final Note</h2>
+
+<p>The EU is indeed a regulatory actor, but it is also a major research funder. The real gap is often between public research and industrial-scale productization. For engineering teams, the opportunity is clear: convert validated research into deployable, measurable, and governed AI systems.</p>]]></content><author><name>El-Fadel Bonfoh</name></author><category term="AI" /><category term="European Union" /><category term="Research" /><summary type="html"><![CDATA[A practical review of EU-funded AI research projects and what they reveal about Europe’s actual contribution to AI innovation.]]></summary></entry><entry xml:lang="fr"><title type="html">L’UE et l’I.A.</title><link href="https://elfadel.github.io/articles/ue-ia-public" rel="alternate" type="text/html" title="L’UE et l’I.A." /><published>2024-06-09T00:00:00+00:00</published><updated>2024-06-09T00:00:00+00:00</updated><id>https://elfadel.github.io/articles/ue-ia-public</id><content type="html" xml:base="https://elfadel.github.io/articles/ue-ia-public"><![CDATA[<p>Il y a quelques mois, l’Union Européenne a légiféré sur l’intelligence artificielle et s’en est hardiment félicité. Qualifiant cette législation, de première mondiale, d’unique au monde. Ce choix de communication a fait dire à un célèbre éditorialiste radio et télé, je cite, “lorsque l’Amérique innove, la Chine copie, puis l’Europe réglemente”. Un autre n’a pas hésité à qualifier l’Europe de “sans vision” sur la question de l’I.A. Sans chercher à prendre parti sur le sujet, on peut légitimement se poser la question de savoir ce que fait l’Europe sur l’I.A. à part légiférer? Sa contribution sur cette révolution technologique se limite-t-elle à pondre des lois et des normes? En y regardant de près, on se rend compte que malgré tout l’UE et l’I.A., c’est plus de 1000 projets de recherche financés pour près de 1,7 Mds d’euros sur une dizaine d’années. Ces projets couvrent plusieurs thématiques telles que la mobilité, la sécurité, la démocratie, la santé, l’environnement, ou encore l’éducation. Dans cet article, je vous propose de balayer quelques-uns de ces projets de recherche sur l’intelligence artificielle financés par l’UE.</p>
+
+<h3 id="projet-solaris-lia-au-service-de-la-démocratie">Projet SOLARIS: l’I.A. au service de la démocratie</h3>
+<p>Mon favori est le projet SOLARIS. C’est un projet qui adresse un mal éternel: la désinformation. Rappelez-vous par exemple en 2016, l’impact que la désinformation a eu sur l’élection de Donald Trump ou encore sur le vote en faveur du Brexit. Avec l’intelligence artificielle, les techniques de désinformation, notamment l’infox vidéo, se révèlent être de plus en plus complexe. Par conséquent, les contrer est de plus en plus difficile. C’est le challenge que se propose le projet SOLARIS. La force du projet SOLARIS est de partir du point qu’une approche exclusivement technique est insuffisante pour traiter la problématique. Partant de ce constat, les porteurs du projet revendiquent une approche sociétale et technique basée sur l’intelligence artificielle. Ils insistent sur la nécessité d’associer à toute solution technique, une analyse politique et sociale, voire philosophique, du phénomène de la désinformation et de son ampleur grandissant. Pour l’heure, les premiers résultats traitent le côté sociétal du sujet. À titre personnel, j’ai du mal à entrevoir comment un tel projet pourrait déboucher sur une solution technique capable de contrer dans une certaine mesure la désinformation basée sur les infox vidéos. Je suis très impatient de voir un tel projet déboucher sur une solution technique effective.</p>
+
+<h3 id="projet-eithos-la-sécurité-renforcée-par-lia-dans-le-cyberespace">Projet EITHOS: la sécurité renforcée par l’I.A. dans le cyberespace</h3>
+<p>Parlons maintenant du deuxième projet. On a tous déjà entendu qu’une telle ou qu’un tel s’est fait voler son identité. Les conséquences pouvant aller de la banque qui vous réclame une somme folle que vous n’avez jamais empruntée; ou des services de police qui vous demandent le versement d’amendes pour une série d’infractions routières que vous n’avez jamais commises. Comment prévenir, détecter, enquêter efficacement et atténuer les répercussions des vols d’identités dans le cyberespace? Voilà la mission que s’attribue le projet EITHOS. Son but est, en tirant parti de l’I.A., de mettre à disposition des citoyens et des autorités compétentes, les outils nécessaires dans la lutte contre le cybercrime.</p>
+
+<h3 id="projet-procancer-i-lia-pour-sauver-des-vies">Projet ProCancer-I: l’I.A. pour sauver des vies</h3>
+<p>Cet article a été rédigé lors de la semaine européenne 2024 de lutte contre le cancer. Alors que l’Europe ne représente que 10% de la population mondiale, elle compte un quart des cas de cancer dans le monde entier. En 2020, 2,7 millions de personnes souffraient du cancer en Europe pour 1,3 million de décès. Dans ce contexte, l’Europe intensifie ses efforts pour lutter contre le cancer. Ainsi, ces dernières années, l’UE a financé et finance des projets de recherche qui tirent parti de l’I.A. pour lutter contre le cancer. L’un des facteurs clés dans le traitement du cancer est sa détection précoce. Plus tôt, il est détecté, mieux c’est pour le traiter et sauver la vie des patients. C’est à cette tâche de détection précoce et précise que s’attelle le projet ProCancer-I. Ce projet repose sur un gros volume de données provenant de près de 11 000 patients et 6,7 millions d’images. Des modèles d’I.A., entraînés sur ces données, permettent de détecter au plus tôt et le plus précisément possible le cancer de la prostate. Ces modèles d’I.A. facilitent la distinction entre des tumeurs bénignes et celles agressives. Ce qui permet d’apporter une réponse adaptée dans le traitement des patients.</p>
+
+<h3 id="projet-safers-la-protection-effective-de-vies-et-de-lenvironnement-par-lia">Projet SAFERS: la protection effective de vies et de l’environnement par l’I.A.</h3>
+<p>En bonus, je vous présente le projet SAFERS. À la base, je voulais mettre l’accent uniquement sur trois projets phares. Néanmoins, comment ne pas évoquer le projet SAFERS. Quand on sait le rôle crucial de ce projet dans la protection de l’environnement et de vies humaines. Chaque été, nous assistons à une multitude de feux de forêt partout dans le monde. Leur ampleur et leur fréquence se font de plus en plus grandissante. Les conséquences de ces feux de forêt sont multiples: pertes en vies humaines, destructions d’habitats et de la biodiversité, pollutions de l’environnement avec une émission importante de CO2. C’est pour prévenir ces feux de forêt et leurs lots de répercussions que le projet SAFERS a vu le jour. Grâce à un volume élevé de données récupérées à partir de satellites d’observations, de capteurs de feux, de sources topographiques, de prédictions météo, ou encore d’informations fournies en temps réel par des utilisateurs humains, des algorithmes d’intelligence artificielle sont entrainés. Ces algorithmes génèrent une myriade d’informations utiles aux services de secours et aux populations:</p>
+<ul>
+  <li>une carte des risques de feux pour délimiter les zones à risque,</li>
+  <li>une détection rapide des départs de feux pour mieux alerter,</li>
+  <li>une prédiction du schéma de propagation du feu pour une meilleure prise de décision dans la lutte contre les flammes, etc.</li>
+</ul>
+
+<h3 id="pour-finir">Pour finir</h3>
+<p>Nous arrivons à la fin de notre revue des projets de recherche phare de l’UE en matière d’intelligence artificielle. Comme vous l’aurez remarqué, la majeure partie de ces projets reste à dominance académique. On est plus sur de la définition de concepts que d’un travail technique pour inventer et innover des produits destinés à l’industrie. Pour autant, l’UE joue sa partition qui est de financer la recherche publique académique. Pour des projets européens de la dimension de ChatGPT ou Gemini, il va sans dire qu’il revient aux industriels de s’emparer du sujet et d’y mener les investissements importants qui s’imposent. Dans un prochain article, nous ferons une revue des initiatives industrielles allant dans ce sens.</p>]]></content><author><name>El-Fadel Bonfoh</name></author><category term="IA" /><category term="Union européenne" /><category term="Recherche" /><summary type="html"><![CDATA[Un tour d'horizon des projets de recherche phares en intelligence artificielle financés par l'Union européenne.]]></summary></entry></feed>
